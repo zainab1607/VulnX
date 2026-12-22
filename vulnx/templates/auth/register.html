@@ -1,0 +1,16 @@
+{% extends 'auth/layout.html' %}
+{% from 'auth/fields.html' import field %}
+{% block title %}Registration · VulnX{% endblock %}
+{% block heading %}Create an account{% endblock %}
+{% block subtitle %}Enter your details to create an account.{% endblock %}
+{% block form %}
+<form class="auth-form" novalidate>
+    {{ field('full-name', 'Full name', 'text', 'name', 'Enter your full name.') }}
+    {{ field('email', 'Email address', 'email', 'email', 'Enter a valid email address.') }}
+    {{ field('password', 'Password', 'password', 'new-password', 'Enter at least 8 characters.', 8) }}
+    {{ field('confirm-password', 'Confirm password', 'password', 'new-password', 'Enter the same password again.') }}
+    <button class="primary-action" type="button" data-check-form>Create account</button>
+    <p class="form-result" role="status" hidden>Submission is currently disabled.</p>
+</form>
+{% endblock %}
+{% block links %}Already have an account? <a href="{{ url_for('login') }}">Sign in</a>{% endblock %}

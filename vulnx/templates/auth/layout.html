@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="auth-shell">
+    <section class="auth-card" aria-labelledby="auth-title">
+        <span class="eyebrow">VULNX WORKSPACE</span>
+        <h1 id="auth-title">{% block heading %}{% endblock %}</h1>
+        <p class="auth-subtitle">{% block subtitle %}{% endblock %}</p>
+        <div class="form-notice">Form submissions are currently disabled.</div>
+        {% block form %}{% endblock %}
+        <div class="auth-links">{% block links %}{% endblock %}</div>
+    </section>
+</div>
+<script src="{{ url_for('static', filename='js/auth.js') }}" defer></script>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% macro field(id, label, type, autocomplete, message, min_length=none) %}
+<div class="auth-field">
+    <label for="{{ id }}">{{ label }}</label>
+    <div class="input-wrap">
+        <input class="form-control" id="{{ id }}" type="{{ type }}" autocomplete="{{ autocomplete }}"
+               required {% if min_length %}minlength="{{ min_length }}"{% endif %}
+               aria-describedby="{{ id }}-error">
+        {% if type == 'password' %}
+        <button class="visibility-toggle" type="button" data-toggle-password="{{ id }}"
+                aria-controls="{{ id }}" aria-pressed="false">Show</button>
+        {% endif %}
+    </div>
+    <div class="field-error" id="{{ id }}-error">{{ message }}</div>
+</div>
+{% endmacro %}
