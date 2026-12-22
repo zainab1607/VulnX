@@ -70,7 +70,7 @@ function drawTrend() {
         '<polyline points="' + line + '" fill="none" stroke="#67d9ec" stroke-width="3" stroke-linejoin="round"/>' +
         dots + labels + '</svg><p class="chart-caption">' +
         series.labels.map((label, index) => label + ': ' + series.values[index]).join(' · ') + '</p>';
-    chart.setAttribute('aria-label', 'Completed tasks. ' + series.labels.map((label, index) => label + ': ' + series.values[index]).join(', '));
+    chart.setAttribute('aria-label', 'Records created. ' + series.labels.map((label, index) => label + ': ' + series.values[index]).join(', '));
 }
 period.addEventListener('change', drawTrend);
 drawTrend();
@@ -79,17 +79,17 @@ const total = data.status.reduce((sum, item) => sum + item.value, 0);
 let offset = 0;
 const segments = data.status.map((item) => {
     const start = offset;
-    offset += item.value / total * 100;
+    offset += total ? item.value / total * 100 : 0;
     return item.color + ' ' + start + '% ' + offset + '%';
 });
-document.querySelector('.donut').style.background = 'conic-gradient(' + segments.join(',') + ')';
+document.querySelector('.donut').style.background = total ? 'conic-gradient(' + segments.join(',') + ')' : '#34445d';
 document.querySelectorAll('.legend-item').forEach((button) => {
     button.addEventListener('click', () => {
         document.querySelectorAll('.legend-item').forEach((item) => item.setAttribute('aria-pressed', 'false'));
         button.setAttribute('aria-pressed', 'true');
         const item = data.status.find((entry) => entry.label === button.dataset.status);
         document.getElementById('status-detail').textContent =
-            item.label + ': ' + item.value + ' tasks (' + (item.value / total * 100).toFixed(1) + '%)';
+            item.label + ': ' + item.value + ' records (' + (total ? item.value / total * 100 : 0).toFixed(1) + '%)';
     });
 });
 

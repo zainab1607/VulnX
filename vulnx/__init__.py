@@ -5,7 +5,7 @@ from flask import Flask, render_template
 
 from config import Config
 from .extensions import db, login_manager
-from .dashboard_data import sample_dashboard
+from .dashboard_data import get_dashboard
 
 
 def create_app(config_class=Config):
@@ -27,7 +27,7 @@ def create_app(config_class=Config):
 
     @app.route("/")
     def home():
-        return render_template("home.html", dashboard=sample_dashboard())
+        return render_template("home.html", dashboard=get_dashboard())
 
     @app.get("/login")
     def login():

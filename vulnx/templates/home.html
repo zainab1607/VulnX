@@ -12,9 +12,9 @@
         <div class="nav-heading">WORKSPACE</div>
         <nav class="dash-nav" aria-label="Dashboard navigation">
             <a href="#overview" class="active" aria-current="location"><span aria-hidden="true">▦</span> Overview</a>
-            <a href="#projects"><span aria-hidden="true">▤</span> Projects</a>
+            <a href="#records"><span aria-hidden="true">▤</span> Records</a>
             <a href="#activity"><span aria-hidden="true">◷</span> Activity</a>
-            <a href="#task-status"><span aria-hidden="true">◉</span> Task status</a>
+            <a href="#task-status"><span aria-hidden="true">◉</span> Record status</a>
         </nav>
         <div class="sidebar-foot">
             <span class="nav-heading">ACCOUNT</span>
@@ -26,23 +26,24 @@
         <header class="dash-topbar">
             <button class="menu-toggle" type="button" aria-controls="dashboard-sidebar" aria-expanded="false">☰ <span class="visually-hidden">Toggle navigation</span></button>
             <div class="dash-search">
-                <label for="dashboard-search" class="visually-hidden">Search projects and activity</label>
-                <input id="dashboard-search" type="search" placeholder="Search projects and activity…" autocomplete="off">
+                <label for="dashboard-search" class="visually-hidden">Search records and activity</label>
+                <input id="dashboard-search" type="search" placeholder="Search records and activity…" autocomplete="off">
             </div>
             <div class="notification-wrap">
-                <button class="notification-button" type="button" aria-expanded="false" aria-controls="notifications">Notifications <span class="notice-count">2</span></button>
+                <button class="notification-button" type="button" aria-expanded="false" aria-controls="notifications">Notifications <span class="notice-count">{{ dashboard.activity[:2]|length }}</span></button>
                 <div id="notifications" class="notification-panel" hidden>
                     <strong>Recent updates</strong>
-                    <p>Campus Portal was updated.</p>
-                    <p>Event Planner was completed.</p>
+                    {% for entry in dashboard.activity[:2] %}
+                    <p>{{ entry.title }}</p>
+                    {% else %}<p>No recent activity.</p>{% endfor %}
                 </div>
             </div>
         </header>
         <main class="dash-content" id="overview">
             <div class="dash-heading">
                 <div><span class="eyebrow">UNIVERSITY WORKSPACE</span><h1>Dashboard overview</h1>
-                <p>Track your projects, tasks and recent workspace activity.</p></div>
-                <span class="sample-badge">Sample data</span>
+                <p>Track records and recent workspace activity.</p></div>
+                <span class="sample-badge">{{ "Sample data" if dashboard.is_sample else "Live data" }}</span>
             </div>
             <section class="metric-grid" aria-label="Workspace summary">
                 {% for metric in dashboard.metrics %}
@@ -56,16 +57,16 @@
             </section>
             <div class="chart-grid">
                 <section class="dash-panel" aria-labelledby="overview-chart-title">
-                    <div class="panel-heading"><div><h2 id="overview-chart-title">Completed tasks</h2><p>Completion trend over time</p></div>
+                    <div class="panel-heading"><div><h2 id="overview-chart-title">Record activity</h2><p>Records created over time</p></div>
                         <label class="visually-hidden" for="chart-period">Chart period</label>
-                        <select id="chart-period"><option value="weekly">This week</option><option value="monthly">This month</option></select>
+                        <select id="chart-period"><option value="weekly">Last 7 days</option><option value="monthly">Last 4 weeks</option></select>
                     </div>
                     <div id="trend-chart" class="trend-chart" role="img" aria-label="Completed tasks trend"></div>
                 </section>
                 <section class="dash-panel" id="task-status" aria-labelledby="status-title">
-                    <div class="panel-heading"><div><h2 id="status-title">Task status</h2><p>Distribution of all tasks</p></div></div>
+                    <div class="panel-heading"><div><h2 id="status-title">Record status</h2><p>Distribution of all records</p></div></div>
                     <div class="status-chart">
-                        <div class="donut" role="img" aria-label="Task status distribution"><div><strong>{{ dashboard.metrics[1].value }}</strong><span>Tasks</span></div></div>
+                        <div class="donut" role="img" aria-label="Record status distribution"><div><strong>{{ dashboard.metrics[1].value }}</strong><span>Records</span></div></div>
                         <div class="status-legend">
                             {% for item in dashboard.status %}
                             <button type="button" class="legend-item" data-status="{{ item.label }}" aria-pressed="false">
@@ -77,21 +78,21 @@
                     <p id="status-detail" class="status-detail" aria-live="polite">Select a status to see its share.</p>
                 </section>
             </div>
-            <section class="dash-panel table-panel" id="projects">
-                <div class="panel-heading"><div><h2>Projects</h2><p>Sample workspace projects</p></div></div>
-                <div class="table-scroll"><table class="dash-table"><thead><tr><th>Project</th><th>Owner</th><th>Status</th></tr></thead>
-                <tbody>{% for project in dashboard.projects %}
-                <tr data-search-row><td>{{ project.name }}</td><td>{{ project.owner }}</td><td><span class="status-pill">{{ project.status }}</span></td></tr>
-                {% endfor %}</tbody></table></div>
+            <section class="dash-panel table-panel" id="records">
+                <div class="panel-heading"><div><h2>Recent records</h2><p>Latest records by creation date</p></div></div>
+                <div class="table-scroll"><table class="dash-table"><thead><tr><th>Record</th><th>Category</th><th>Owner</th><th>Status</th><th>Created</th></tr></thead>
+                <tbody>{% for record in dashboard.records %}
+                <tr data-search-row><td>{{ record.title }}</td><td>{{ record.category }}</td><td>{{ record.owner }}</td><td><span class="status-pill">{{ record.status }}</span></td><td>{{ record.created }}</td></tr>
+                {% else %}<tr><td colspan="5">No records yet.</td></tr>{% endfor %}</tbody></table></div>
             </section>
             <section class="dash-panel table-panel" id="activity">
                 <div class="panel-heading"><div><h2>Recent activity</h2><p>Latest workspace updates</p></div></div>
                 <div class="table-scroll"><table class="dash-table"><thead><tr><th>Activity</th><th>Member</th><th>Time</th><th>Type</th></tr></thead>
                 <tbody>{% for entry in dashboard.activity %}
                 <tr data-search-row><td>{{ entry.title }}</td><td>{{ entry.person }}</td><td>{{ entry.time }}</td><td><span class="status-pill">{{ entry.kind }}</span></td></tr>
-                {% endfor %}</tbody></table></div>
+                {% else %}<tr><td colspan="4">No activity yet.</td></tr>{% endfor %}</tbody></table></div>
             </section>
-            <p id="search-empty" class="search-empty" role="status" hidden>No matching projects or activity.</p>
+            <p id="search-empty" class="search-empty" role="status" hidden>No matching records or activity.</p>
         </main>
     </div>
 </div>
