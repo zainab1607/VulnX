@@ -155,6 +155,7 @@ h1 { margin: .75rem 0; font-weight: 700; }
 .workspace-nav {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: .8rem;
     margin-left: auto;
 }

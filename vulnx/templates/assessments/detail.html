@@ -205,9 +205,20 @@
 <script>
 const shell = document.querySelector('.dashboard-shell');
 const menu = document.querySelector('.menu-toggle');
+function closeMenu() {
+    if (!shell || !menu) return;
+    shell.classList.remove('nav-open');
+    menu.setAttribute('aria-expanded', 'false');
+}
 if (shell && menu) {
     menu.addEventListener('click', () => {
         menu.setAttribute('aria-expanded', String(shell.classList.toggle('nav-open')));
+    });
+    document.addEventListener('click', (event) => {
+        if (!event.target.closest('.dash-sidebar') && !menu.contains(event.target)) closeMenu();
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') closeMenu();
     });
 }
 const refreshBtn = document.getElementById('refresh-cve-btn');

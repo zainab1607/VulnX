@@ -90,8 +90,20 @@
 }
 .print-table th { background: #f2f6fb; font-weight: 700; }
 
+@media (max-width: 760px) {
+    .print-body { padding: .75rem; }
+    .print-sheet { padding: 1.1rem; }
+    .print-meta { text-align: left; }
+    .print-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .print-table { display: block; overflow-x: auto; }
+}
+@media (max-width: 440px) {
+    .print-grid { grid-template-columns: 1fr; }
+}
+
 @media print {
     .no-print { display: none !important; }
     .print-body { background: #fff; padding: 0; }
     .print-sheet { border: 0; border-radius: 0; padding: 0; max-width: none; }
+    .print-table { display: table; overflow: visible; }
 }

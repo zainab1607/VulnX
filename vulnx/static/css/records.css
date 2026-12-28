@@ -40,12 +40,17 @@
     padding: .7rem .8rem;
 }
 .record-button, .record-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
     border: 1px solid #40516b;
     border-radius: 9px;
     padding: .55rem .85rem;
     font-weight: 600;
     color: #e8eef7;
     background: #202e44;
+    cursor: pointer;
 }
 .record-primary { background: var(--accent); color: #102131; border-color: transparent; }
 .record-button:hover { background: #30405a; }
@@ -135,8 +140,9 @@
     .records-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
     .records-table tbody tr { border: 1px solid #30405a; border-radius: 10px; padding: .6rem .8rem; margin-bottom: .7rem; background: #202c40; }
     .records-table td { border: 0; padding: .35rem 0; }
-    .records-table td[data-label] { display: grid; grid-template-columns: 75px minmax(0, 1fr); gap: .5rem; align-items: start; }
-    .records-table td[data-label]::before { content: attr(data-label); color: #9fb0c8; font-size: .8rem; }
+    .records-table td:last-child { white-space: normal; }
+    .records-table td[data-label] { display: grid; grid-template-columns: minmax(92px, 34%) minmax(0, 1fr); gap: .5rem; align-items: start; }
+    .records-table td[data-label]::before { content: attr(data-label); color: #9fb0c8; font-size: .8rem; font-weight: 600; }
     .records-table .record-button, .records-table .status-pill { justify-self: start; }
 }
 @media (prefers-reduced-motion: reduce) {
