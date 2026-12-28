@@ -4,13 +4,13 @@
 {% block heading %}Create an account{% endblock %}
 {% block subtitle %}Enter your details to create an account.{% endblock %}
 {% block form %}
-<form class="auth-form" novalidate>
-    {{ field('full-name', 'Full name', 'text', 'name', 'Enter your full name.') }}
-    {{ field('email', 'Email address', 'email', 'email', 'Enter a valid email address.') }}
-    {{ field('password', 'Password', 'password', 'new-password', 'Enter at least 8 characters.', 8) }}
-    {{ field('confirm-password', 'Confirm password', 'password', 'new-password', 'Enter the same password again.') }}
-    <button class="primary-action" type="button" data-check-form>Create account</button>
-    <p class="form-result" role="status" hidden>Submission is currently disabled.</p>
+<form class="auth-form" method="post" action="{{ url_for('auth.register') }}" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {{ field('full-name', 'Full name', 'text', 'name', 'Enter your full name.', 2, 'full_name', (form_data.full_name if form_data else '')) }}
+    {{ field('email', 'Email address', 'email', 'email', 'Enter a valid email address.', none, 'email', (form_data.email if form_data else '')) }}
+    {{ field('password', 'Password', 'password', 'new-password', 'Enter at least 8 characters.', 8, 'password') }}
+    {{ field('confirm-password', 'Confirm password', 'password', 'new-password', 'Enter the same password again.', 8, 'confirm_password') }}
+    <button class="primary-action" type="submit">Create account</button>
 </form>
 {% endblock %}
-{% block links %}Already have an account? <a href="{{ url_for('login') }}">Sign in</a>{% endblock %}
+{% block links %}Already have an account? <a href="{{ url_for('auth.login') }}">Sign in</a>{% endblock %}

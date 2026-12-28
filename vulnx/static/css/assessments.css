@@ -1,0 +1,57 @@
+.assessment-launcher { margin-bottom: 1.1rem; }
+.assessment-launch-grid {
+    display: grid;
+    grid-template-columns: minmax(220px, 1.5fr) minmax(200px, 1.1fr) auto;
+    gap: .9rem;
+    align-items: end;
+    margin-top: 1rem;
+}
+.assessment-launch-action { display: flex; align-items: flex-end; }
+.assessment-launch-action .record-primary { min-height: 46px; white-space: nowrap; }
+.assessment-progress {
+    display: flex;
+    align-items: center;
+    gap: .9rem;
+    margin-top: 1rem;
+    padding: .9rem 1rem;
+    border-radius: 12px;
+    border: 1px solid #355873;
+    background: #172a3d;
+    color: #d8eef9;
+}
+.assessment-progress p { margin: .2rem 0 0; color: #a9c5d9; font-size: .86rem; }
+.assessment-launcher .records-feedback { margin-top: 1rem; margin-bottom: 0; }
+.history-filter-field { min-width: 155px; }
+
+.scan-status-pill, .port-state-pill {
+    display: inline-block;
+    padding: .24rem .62rem;
+    border-radius: 20px;
+    font-size: .75rem;
+    font-weight: 650;
+}
+.scan-status-completed { background: #1c3d32; color: #9ef0cb; border: 1px solid #2d6a54; }
+.scan-status-running { background: #1c344a; color: #8fe3f7; border: 1px solid #2f6582; }
+.scan-status-pending { background: #3d311d; color: #f6dc9c; border: 1px solid #725a2b; }
+.scan-status-failed { background: #4a1e2a; color: #ffb3bf; border: 1px solid #7c384b; }
+
+.port-state-open { background: #1c3d32; color: #9ef0cb; }
+.port-state-filtered { background: #3d311d; color: #f6dc9c; }
+.port-state-closed { background: #263144; color: #aebcd0; }
+
+.assessment-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+    margin: 0;
+}
+.assessment-meta-grid dt { color: #9fb0c8; font-size: .78rem; margin-bottom: .25rem; }
+.assessment-meta-grid dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+
+@media (max-width: 960px) {
+    .assessment-launch-grid { grid-template-columns: 1fr; }
+    .assessment-meta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+    .assessment-meta-grid { grid-template-columns: 1fr; }
+}

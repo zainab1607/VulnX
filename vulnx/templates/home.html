@@ -5,97 +5,261 @@
 {% endblock %}
 {% block shell %}
 <div class="dashboard-shell">
-    <aside class="dash-sidebar" id="dashboard-sidebar">
-        <a class="dash-brand" href="{{ url_for('home') }}">
-            <span class="brand-mark" aria-hidden="true">V</span><span>VulnX<small>University Workspace</small></span>
-        </a>
-        <div class="nav-heading">WORKSPACE</div>
-        <nav class="dash-nav" aria-label="Dashboard navigation">
-            <a href="#overview" class="active" aria-current="location"><span aria-hidden="true">▦</span> Overview</a>
-            <a href="#records"><span aria-hidden="true">▤</span> Records</a>
-            <a href="#activity"><span aria-hidden="true">◷</span> Activity</a>
-            <a href="#task-status"><span aria-hidden="true">◉</span> Record status</a>
-        </nav>
-        <div class="sidebar-foot">
-            <span class="nav-heading">ACCOUNT</span>
-            <a href="{{ url_for('login') }}">Sign in</a>
-            <a href="{{ url_for('register') }}">Register</a>
-        </div>
-    </aside>
+    {% include "partials/workspace_sidebar.html" %}
     <div class="dash-main">
         <header class="dash-topbar">
             <button class="menu-toggle" type="button" aria-controls="dashboard-sidebar" aria-expanded="false">☰ <span class="visually-hidden">Toggle navigation</span></button>
             <div class="dash-search">
-                <label for="dashboard-search" class="visually-hidden">Search records and activity</label>
-                <input id="dashboard-search" type="search" placeholder="Search records and activity…" autocomplete="off">
+                <label for="dashboard-search" class="visually-hidden">Search assessments, findings, records, and activity</label>
+                <input id="dashboard-search" type="search" placeholder="Search assessments, CVEs, assets, or activity…" autocomplete="off">
             </div>
-            <div class="notification-wrap">
-                <button class="notification-button" type="button" aria-expanded="false" aria-controls="notifications">Notifications <span class="notice-count">{{ dashboard.activity[:2]|length }}</span></button>
-                <div id="notifications" class="notification-panel" hidden>
-                    <strong>Recent updates</strong>
-                    {% for entry in dashboard.activity[:2] %}
-                    <p>{{ entry.title }}</p>
-                    {% else %}<p>No recent activity.</p>{% endfor %}
+            <div class="topbar-actions">
+                {% if current_user.is_authenticated %}
+                <button id="refresh-dashboard-btn" class="notification-button" type="button">Refresh</button>
+                {% endif %}
+                <div class="notification-wrap">
+                    <button class="notification-button" type="button" aria-expanded="false" aria-controls="notifications">Notifications <span class="notice-count">{{ dashboard.activity[:3]|length }}</span></button>
+                    <div id="notifications" class="notification-panel" hidden>
+                        <strong>Recent updates</strong>
+                        {% for entry in dashboard.activity[:3] %}
+                        <p>{{ entry.title }}</p>
+                        {% else %}<p>No recent activity.</p>{% endfor %}
+                    </div>
                 </div>
             </div>
         </header>
         <main class="dash-content" id="overview">
             <div class="dash-heading">
-                <div><span class="eyebrow">UNIVERSITY WORKSPACE</span><h1>Dashboard overview</h1>
-                <p>Track records and recent workspace activity.</p></div>
-                <span class="sample-badge">{{ "Sample data" if dashboard.is_sample else "Live data" }}</span>
+                <div>
+                    <span class="eyebrow">VULNX SECURITY ANALYTICS</span>
+                    <h1>Dashboard overview</h1>
+                    <p>Monitor assets, authorized Nmap assessments, potential vulnerabilities, and overall risk posture.</p>
+                </div>
+                <div class="dash-heading-actions">
+                    <span class="sample-badge">{{ "Sample data" if dashboard.is_sample else "Live data" }}</span>
+                </div>
             </div>
-            <section class="metric-grid" aria-label="Workspace summary">
+
+            {% if dashboard.sign_in_required %}
+            <section class="dash-panel signin-callout" role="region" aria-label="Sign in required">
+                <div>
+                    <strong>Sign in to view live security analytics</strong>
+                    <p>Live assets, scan results, potential CVEs, and reports are protected. Sign in or create an account to access your VulnX workspace.</p>
+                </div>
+                <div class="quick-nav-links">
+                    <a class="dash-action-primary" href="{{ url_for('auth.login') }}">Sign in</a>
+                    <a class="dash-action-btn" href="{{ url_for('auth.register') }}">Create account</a>
+                </div>
+            </section>
+            {% else %}
+            <nav class="quick-nav-bar" aria-label="Quick module shortcuts">
+                <a class="dash-action-btn" href="{{ url_for('assets.assets_page') }}">Assets</a>
+                <a class="dash-action-primary" href="{{ url_for('assessments.assessments_page') }}">Run Assessment</a>
+                <a class="dash-action-btn" href="{{ url_for('findings.findings_page') }}">Findings</a>
+                <a class="dash-action-btn" href="{{ url_for('risk.risk_overview_page') }}">Risk Overview</a>
+                <a class="dash-action-btn" href="{{ url_for('history.history_page') }}">History</a>
+                <a class="dash-action-btn" href="{{ url_for('reports.reports_page') }}">Reports &amp; Export</a>
+            </nav>
+            {% endif %}
+
+            <div id="dashboard-error" class="dash-alert" role="alert" hidden></div>
+
+            <section class="metric-grid" aria-label="Security analytics summary">
                 {% for metric in dashboard.metrics %}
-                <article class="metric-card">
-                    <span class="metric-icon" aria-hidden="true">{{ {"projects":"▤", "tasks":"✓", "members":"◎", "completed":"◉"}[metric.icon] }}</span>
+                <a class="metric-card metric-card-link" href="{{ metric.href }}">
+                    <span class="metric-icon" aria-hidden="true">{{ {"assets":"⬡", "assessments":"◎", "ports":"▤", "findings":"⚠"}[metric.icon] }}</span>
                     <div class="metric-label">{{ metric.label }}</div>
-                    <div class="metric-value">{{ metric.value }}</div>
-                    <div class="metric-detail">{{ metric.detail }}</div>
-                </article>
+                    <div class="metric-value" data-kpi-value="{{ metric.icon }}">{{ metric.value }}</div>
+                    <div class="metric-detail" data-kpi-detail="{{ metric.icon }}">{{ metric.detail }}</div>
+                </a>
                 {% endfor %}
             </section>
+
+            <section class="severity-strip" aria-label="Vulnerability severity counts">
+                <a class="sev-chip sev-chip-critical" href="{{ url_for('findings.findings_page') }}">
+                    <span>Critical</span><strong id="sev-count-critical">{{ dashboard.summary.severity_counts.Critical }}</strong>
+                </a>
+                <a class="sev-chip sev-chip-high" href="{{ url_for('findings.findings_page') }}">
+                    <span>High</span><strong id="sev-count-high">{{ dashboard.summary.severity_counts.High }}</strong>
+                </a>
+                <a class="sev-chip sev-chip-medium" href="{{ url_for('findings.findings_page') }}">
+                    <span>Medium</span><strong id="sev-count-medium">{{ dashboard.summary.severity_counts.Medium }}</strong>
+                </a>
+                <a class="sev-chip sev-chip-low" href="{{ url_for('findings.findings_page') }}">
+                    <span>Low</span><strong id="sev-count-low">{{ dashboard.summary.severity_counts.Low }}</strong>
+                </a>
+                <a class="sev-chip sev-chip-neutral" href="{{ url_for('risk.risk_overview_page') }}">
+                    <span>Overall Risk</span><strong id="sev-overall-risk">{{ dashboard.summary.overall_risk_level }}</strong>
+                </a>
+            </section>
+
             <div class="chart-grid">
                 <section class="dash-panel" aria-labelledby="overview-chart-title">
-                    <div class="panel-heading"><div><h2 id="overview-chart-title">Record activity</h2><p>Records created over time</p></div>
+                    <div class="panel-heading">
+                        <div>
+                            <h2 id="overview-chart-title">Assessment activity</h2>
+                            <p>Authorized scans run over time</p>
+                        </div>
                         <label class="visually-hidden" for="chart-period">Chart period</label>
-                        <select id="chart-period"><option value="weekly">Last 7 days</option><option value="monthly">Last 4 weeks</option></select>
+                        <select id="chart-period">
+                            <option value="weekly">Last 7 days</option>
+                            <option value="monthly">Last 4 weeks</option>
+                        </select>
                     </div>
-                    <div id="trend-chart" class="trend-chart" role="img" aria-label="Completed tasks trend"></div>
+                    <div id="trend-chart" class="trend-chart" role="img" aria-label="Assessment activity trend"></div>
                 </section>
+
                 <section class="dash-panel" id="task-status" aria-labelledby="status-title">
-                    <div class="panel-heading"><div><h2 id="status-title">Record status</h2><p>Distribution of all records</p></div></div>
+                    <div class="panel-heading">
+                        <div>
+                            <h2 id="status-title">Severity distribution</h2>
+                            <p>Potential findings by CVSS risk tier</p>
+                        </div>
+                    </div>
                     <div class="status-chart">
-                        <div class="donut" role="img" aria-label="Record status distribution"><div><strong>{{ dashboard.metrics[1].value }}</strong><span>Records</span></div></div>
-                        <div class="status-legend">
-                            {% for item in dashboard.status %}
-                            <button type="button" class="legend-item" data-status="{{ item.label }}" aria-pressed="false">
-                                <span class="legend-dot" style="--dot: {{ item.color }}"></span><span>{{ item.label }}</span><strong>{{ item.value }}</strong>
+                        <div class="donut" id="severity-donut" role="img" aria-label="Severity distribution">
+                            <div>
+                                <strong id="donut-total">{{ dashboard.summary.total_findings }}</strong>
+                                <span>Findings</span>
+                            </div>
+                        </div>
+                        <div class="status-legend" id="severity-legend">
+                            {% for item in dashboard.severity_distribution %}
+                            <button type="button" class="legend-item" data-severity="{{ item.label }}" aria-pressed="false">
+                                <span class="legend-dot" style="--dot: {{ item.color }}"></span>
+                                <span>{{ item.label }}</span>
+                                <strong>{{ item.value }}</strong>
                             </button>
                             {% endfor %}
                         </div>
                     </div>
-                    <p id="status-detail" class="status-detail" aria-live="polite">Select a status to see its share.</p>
+                    <p id="status-detail" class="status-detail" aria-live="polite">Select a severity tier to filter latest findings. Select again to clear.</p>
                 </section>
             </div>
+
+            <section class="dash-panel table-panel" aria-labelledby="asset-risk-chart-title">
+                <div class="panel-heading">
+                    <div>
+                        <h2 id="asset-risk-chart-title">Risk distribution across assets</h2>
+                        <p>Active risk scores (0–100) and peak CVSS by registered asset</p>
+                    </div>
+                    <a class="dash-action-btn" href="{{ url_for('risk.risk_overview_page') }}">Full Risk Overview</a>
+                </div>
+                <div id="asset-risk-bars" class="dash-risk-bars"></div>
+            </section>
+
+            <div class="dash-two-col">
+                <section class="dash-panel table-panel" id="recent-assessments">
+                    <div class="panel-heading">
+                        <div><h2>Recent assessments</h2><p>Latest network scans and port counts</p></div>
+                        <a class="dash-action-btn" href="{{ url_for('history.history_page') }}">View History</a>
+                    </div>
+                    <div class="table-scroll">
+                        <table class="dash-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Asset</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Open Ports</th>
+                                    <th scope="col">Findings</th>
+                                    <th scope="col">Date</th>
+                                </tr>
+                            </thead>
+                            <tbody id="recent-assessments-body">
+                                {% for scan in dashboard.recent_assessments %}
+                                <tr data-search-row>
+                                    <td data-label="Asset"><a class="dash-inline-link" href="{{ url_for('assessments.assessment_detail_page', assessment_id=scan.id) }}">#{{ scan.id }} · {{ scan.asset_name }}</a></td>
+                                    <td data-label="Status"><span class="status-pill">{{ scan.status }}</span></td>
+                                    <td data-label="Open Ports">{{ scan.open_ports }}</td>
+                                    <td data-label="Findings">{{ scan.total_findings }}</td>
+                                    <td data-label="Date">{{ scan.started_at }}</td>
+                                </tr>
+                                {% else %}
+                                <tr data-empty-row><td colspan="5">No assessments yet. Run an authorized scan from Assessments.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section class="dash-panel table-panel" id="latest-findings">
+                    <div class="panel-heading">
+                        <div><h2>Latest findings</h2><p>Recent potential CVEs mapped from services</p></div>
+                        <a class="dash-action-btn" href="{{ url_for('findings.findings_page') }}">All Findings</a>
+                    </div>
+                    <div class="table-scroll">
+                        <table class="dash-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">CVE</th>
+                                    <th scope="col">Asset</th>
+                                    <th scope="col">CVSS</th>
+                                    <th scope="col">Severity</th>
+                                    <th scope="col">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="latest-findings-body">
+                                {% for finding in dashboard.latest_findings %}
+                                <tr data-search-row data-finding-severity="{{ finding.risk_level }}">
+                                    <td data-label="CVE"><a class="dash-inline-link" href="{{ url_for('assessments.assessment_detail_page', assessment_id=finding.assessment_id) }}">{{ finding.cve_id }}</a></td>
+                                    <td data-label="Asset">{{ finding.asset_name }}</td>
+                                    <td data-label="CVSS">{{ "%.1f"|format(finding.cvss_score) if finding.cvss_score is not none else "N/A" }}</td>
+                                    <td data-label="Severity"><span class="dash-sev-pill dash-sev-{{ finding.risk_level|lower }}">{{ finding.risk_level }}</span></td>
+                                    <td data-label="Status"><span class="status-pill">{{ finding.status }}</span></td>
+                                </tr>
+                                {% else %}
+                                <tr data-empty-row><td colspan="5">No potential findings recorded yet.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+
             <section class="dash-panel table-panel" id="records">
-                <div class="panel-heading"><div><h2>Recent records</h2><p>Latest records by creation date</p></div></div>
-                <div class="table-scroll"><table class="dash-table"><thead><tr><th>Record</th><th>Category</th><th>Owner</th><th>Status</th><th>Created</th></tr></thead>
-                <tbody>{% for record in dashboard.records %}
-                <tr data-search-row><td>{{ record.title }}</td><td>{{ record.category }}</td><td>{{ record.owner }}</td><td><span class="status-pill">{{ record.status }}</span></td><td>{{ record.created }}</td></tr>
-                {% else %}<tr><td colspan="5">No records yet.</td></tr>{% endfor %}</tbody></table></div>
+                <div class="panel-heading">
+                    <div><h2>Recent records</h2><p>Latest workspace records by creation date</p></div>
+                    <a class="dash-action-btn" href="{{ url_for('records_ui.records_page') }}">Manage Records</a>
+                </div>
+                <div class="table-scroll">
+                    <table class="dash-table">
+                        <thead>
+                            <tr><th scope="col">Record</th><th scope="col">Category</th><th scope="col">Owner</th><th scope="col">Status</th><th scope="col">Created</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for record in dashboard.records %}
+                            <tr data-search-row><td data-label="Record">{{ record.title }}</td><td data-label="Category">{{ record.category }}</td><td data-label="Owner">{{ record.owner }}</td><td data-label="Status"><span class="status-pill">{{ record.status }}</span></td><td data-label="Created">{{ record.created }}</td></tr>
+                            {% else %}
+                            <tr data-empty-row><td colspan="5">No records yet.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
             </section>
+
             <section class="dash-panel table-panel" id="activity">
-                <div class="panel-heading"><div><h2>Recent activity</h2><p>Latest workspace updates</p></div></div>
-                <div class="table-scroll"><table class="dash-table"><thead><tr><th>Activity</th><th>Member</th><th>Time</th><th>Type</th></tr></thead>
-                <tbody>{% for entry in dashboard.activity %}
-                <tr data-search-row><td>{{ entry.title }}</td><td>{{ entry.person }}</td><td>{{ entry.time }}</td><td><span class="status-pill">{{ entry.kind }}</span></td></tr>
-                {% else %}<tr><td colspan="4">No activity yet.</td></tr>{% endfor %}</tbody></table></div>
+                <div class="panel-heading"><div><h2>Recent activity</h2><p>Latest workspace audit events</p></div></div>
+                <div class="table-scroll">
+                    <table class="dash-table">
+                        <thead>
+                            <tr><th scope="col">Activity</th><th scope="col">Member</th><th scope="col">Time</th><th scope="col">Type</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for entry in dashboard.activity %}
+                            <tr data-search-row><td data-label="Activity">{{ entry.title }}</td><td data-label="Member">{{ entry.person }}</td><td data-label="Time">{{ entry.time }}</td><td data-label="Type"><span class="status-pill">{{ entry.kind }}</span></td></tr>
+                            {% else %}
+                            <tr data-empty-row><td colspan="4">No activity yet.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
             </section>
-            <p id="search-empty" class="search-empty" role="status" hidden>No matching records or activity.</p>
+
+            <p id="search-empty" class="search-empty" role="status" hidden>No matching assessments, findings, records, or activity.</p>
+            <p id="filter-announcement" class="visually-hidden" role="status" aria-live="polite"></p>
         </main>
     </div>
 </div>
-<script id="dashboard-data" type="application/json">{{ {"weekly": dashboard.weekly, "monthly": dashboard.monthly, "status": dashboard.status}|tojson }}</script>
+<script id="dashboard-data" type="application/json">{{ {"weekly": dashboard.weekly, "monthly": dashboard.monthly, "severity_distribution": dashboard.severity_distribution, "asset_risks": dashboard.asset_risks}|tojson }}</script>
 <script src="{{ url_for('static', filename='js/dashboard.js') }}" defer></script>
 {% endblock %}

@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}Reports &amp; Export · VulnX{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/records.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/assets.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/assessments.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/risk.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/reports.css') }}">
+{% endblock %}
+{% block shell %}
+<div class="dashboard-shell">
+    {% include "partials/workspace_sidebar.html" %}
+    <div class="dash-main">
+        <header class="dash-topbar">
+            <button class="menu-toggle" type="button" aria-controls="dashboard-sidebar" aria-expanded="false">☰ <span class="visually-hidden">Toggle navigation</span></button>
+            <span class="records-breadcrumb"><a href="{{ url_for('home') }}">Dashboard</a> / Reports &amp; Export</span>
+        </header>
+        <main class="dash-content assets-content">
+            <div class="dash-heading">
+                <div>
+                    <span class="eyebrow">REPORTING &amp; DOCUMENTATION</span>
+                    <h1>Reports &amp; Export</h1>
+                    <p>Export real SQLite assessment results, potential vulnerabilities, and security recommendations as CSV, JSON, or printable PDF-ready reports.</p>
+                </div>
+                <a class="record-button" href="{{ url_for('assessments.assessments_page') }}">Run Assessment</a>
+            </div>
+
+            <section class="dash-panel workspace-export-card" aria-labelledby="workspace-export-title">
+                <div class="panel-heading">
+                    <div>
+                        <h2 id="workspace-export-title">Workspace Security Summary Report</h2>
+                        <p>
+                            {{ summary.assets_count }} asset(s) · {{ summary.assessments_count }} assessment(s) ·
+                            {{ summary.total_findings }} potential finding(s) · Overall Risk: <strong>{{ summary.overall_risk_level }}</strong>
+                        </p>
+                    </div>
+                    <div class="record-actions">
+                        <a class="record-button" href="{{ url_for('reports.export_workspace_csv') }}">Export CSV</a>
+                        <a class="record-button" href="{{ url_for('reports.export_workspace_json') }}">Export JSON</a>
+                        <a class="record-primary" href="{{ url_for('reports.workspace_printable_report') }}" target="_blank" rel="noopener">Printable Report</a>
+                    </div>
+                </div>
+            </section>
+
+            <section class="dash-panel table-panel" aria-labelledby="assessment-reports-title">
+                <div class="panel-heading">
+                    <div>
+                        <h2 id="assessment-reports-title">Per-Assessment Reports</h2>
+                        <p>Download or print structured reports for individual completed or recorded scans.</p>
+                    </div>
+                </div>
+                <div class="records-table-wrap">
+                    <table class="records-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Assessment</th>
+                                <th scope="col">Asset &amp; Target</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Ports</th>
+                                <th scope="col">Findings</th>
+                                <th scope="col">Risk Level</th>
+                                <th scope="col">Export</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in assessments %}
+                            <tr>
+                                <td data-label="Assessment">#{{ item.id }}<br><small class="muted-text">{{ item.started_at }}</small></td>
+                                <td data-label="Asset">{{ item.asset_name }}<br><small class="target-code">{{ item.target }}</small></td>
+                                <td data-label="Status"><span class="scan-status-pill scan-status-{{ item.status|lower }}">{{ item.status }}</span></td>
+                                <td data-label="Ports">{{ item.open_ports }} open / {{ item.total_ports }}</td>
+                                <td data-label="Findings">{{ item.total_findings }}</td>
+                                <td data-label="Risk"><span class="risk-pill risk-pill-{{ item.risk_level|lower }}">{{ item.risk_level }}</span></td>
+                                <td data-label="Export">
+                                    <div class="record-actions">
+                                        <a class="record-button" href="{{ url_for('reports.export_assessment_csv', assessment_id=item.id) }}">CSV</a>
+                                        <a class="record-button" href="{{ url_for('reports.export_assessment_json', assessment_id=item.id) }}">JSON</a>
+                                        <a class="record-primary" href="{{ url_for('reports.assessment_printable_report', assessment_id=item.id) }}" target="_blank" rel="noopener">Print</a>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="7" class="records-state">
+                                    <strong>No assessments available for export yet</strong>
+                                    <p>Run an authorized network assessment first to generate per-assessment reports.</p>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+<script>
+const shell = document.querySelector('.dashboard-shell');
+const menu = document.querySelector('.menu-toggle');
+if (shell && menu) {
+    menu.addEventListener('click', () => {
+        menu.setAttribute('aria-expanded', String(shell.classList.toggle('nav-open')));
+    });
+}
+</script>
+{% endblock %}

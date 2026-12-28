@@ -1,0 +1,40 @@
+.potential-banner {
+    margin: 0 0 1.2rem;
+    padding: .85rem 1rem;
+    border-radius: 12px;
+    border: 1px solid #6f5a2d;
+    background: #332919;
+    color: #f6e1b2;
+    font-size: .88rem;
+    line-height: 1.45;
+}
+.dash-panel .potential-banner { margin-top: 1rem; }
+.muted-text { color: #9fb0c8; font-size: .78rem; }
+.cvss-badge {
+    display: inline-block;
+    min-width: 2.8rem;
+    text-align: center;
+    padding: .2rem .5rem;
+    border-radius: 8px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: .8rem;
+    font-weight: 700;
+    background: #141f33;
+    border: 1px solid #354960;
+    color: #e8eef7;
+}
+.finding-status-select {
+    background: #111c2e;
+    color: #e8eef7;
+    border: 1px solid #40516b;
+    border-radius: 8px;
+    padding: .35rem .55rem;
+    font-size: .82rem;
+    min-width: 125px;
+}
+.finding-dialog { width: min(600px, calc(100vw - 2rem)); }
+.remediation-box {
+    border-color: #2d6a54;
+    background: #142724;
+}
+.remediation-box strong { color: #9ef0cb; }

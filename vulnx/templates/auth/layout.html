@@ -5,7 +5,14 @@
         <span class="eyebrow">VULNX WORKSPACE</span>
         <h1 id="auth-title">{% block heading %}{% endblock %}</h1>
         <p class="auth-subtitle">{% block subtitle %}{% endblock %}</p>
-        <div class="form-notice">Form submissions are currently disabled.</div>
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+            <div class="form-notice form-notice-{{ category }}" role="status">{{ message }}</div>
+            {% endfor %}
+        {% endwith %}
+        {% if error %}
+        <div class="form-notice form-notice-error" role="alert">{{ error }}</div>
+        {% endif %}
         {% block form %}{% endblock %}
         <div class="auth-links">{% block links %}{% endblock %}</div>
     </section>

@@ -1,4 +1,4 @@
-"""Build the dashboard view from existing database models."""
+"""Build live security dashboard analytics directly from persisted SQLite models."""
 
 from datetime import datetime, time, timedelta, timezone
 
@@ -6,15 +6,23 @@ from sqlalchemy import func, inspect
 from sqlalchemy.orm import joinedload
 
 from .extensions import db
-from .models import Activity, Record, User
+from .models import Activity, Assessment, Asset, PortResult, Record, VulnerabilityFinding
+from .services.history_service import list_assessment_history
+from .services.risk_service import (
+    RISK_COLORS,
+    RISK_LEVELS,
+    build_risk_overview,
+    classify_risk_level,
+    empty_severity_counts,
+)
 
 
 def display_time(value):
-    return value.strftime("%d %b %Y, %H:%M")
+    return value.strftime("%d %b %Y, %H:%M") if value else ""
 
 
 def chart_series(daily_counts, today):
-    """Group record creation dates into the two chart periods."""
+    """Group assessment dates into 7-day and 4-week chart series."""
     days = [today - timedelta(days=offset) for offset in range(6, -1, -1)]
     weeks = [today - timedelta(days=offset) for offset in range(27, -1, -7)]
     return {
@@ -32,88 +40,249 @@ def chart_series(daily_counts, today):
     }
 
 
-def status_items(counts):
+def _severity_distribution(counts):
     return [
-        {"label": "Open", "value": counts.get("Open", 0), "color": "#67d9ec"},
-        {"label": "In Progress", "value": counts.get("In Progress", 0), "color": "#9e91fa"},
-        {"label": "Completed", "value": counts.get("Resolved", 0), "color": "#70819e"},
+        {"label": level, "value": counts.get(level, 0), "color": RISK_COLORS[level]}
+        for level in RISK_LEVELS
     ]
 
 
-def metrics(projects, records, members, completed):
+def _kpi_cards(
+    total_assets,
+    authorized_assets,
+    total_assessments,
+    completed_assessments,
+    open_ports,
+    total_findings,
+    active_findings,
+):
     return [
-        {"label": "Total projects", "value": projects, "detail": "Distinct record categories", "icon": "projects"},
-        {"label": "Total records", "value": records, "detail": "All workspace records", "icon": "tasks"},
-        {"label": "Members", "value": members, "detail": "Registered members", "icon": "members"},
-        {"label": "Completed", "value": completed, "detail": "Resolved records", "icon": "completed"},
+        {
+            "label": "Registered assets",
+            "value": total_assets,
+            "detail": f"{authorized_assets} authorized for scanning",
+            "icon": "assets",
+            "href": "/assets",
+        },
+        {
+            "label": "Network assessments",
+            "value": total_assessments,
+            "detail": f"{completed_assessments} completed scans",
+            "icon": "assessments",
+            "href": "/assessments",
+        },
+        {
+            "label": "Discovered open ports",
+            "value": open_ports,
+            "detail": "Across saved assessments",
+            "icon": "ports",
+            "href": "/history",
+        },
+        {
+            "label": "Vulnerability findings",
+            "value": total_findings,
+            "detail": f"{active_findings} active · {max(0, total_findings - active_findings)} resolved",
+            "icon": "findings",
+            "href": "/findings",
+        },
     ]
 
 
-def sample_dashboard(today):
-    """Provide a display-only example when the database contains no data."""
-    dates = [today - timedelta(days=i) for i in range(28)]
-    daily = {day: (index % 4) + 1 for index, day in enumerate(dates)}
+def empty_dashboard(today, is_sample=True):
+    """Return a clean zero-count dashboard view with no fabricated statistics."""
+    zero_counts = empty_severity_counts()
     return {
-        "is_sample": True,
-        "metrics": metrics(3, 70, 4, 31),
-        "status": status_items({"Open": 24, "In Progress": 15, "Resolved": 31}),
-        **chart_series(daily, today),
-        "records": [
-            {"title": "Campus Portal", "category": "Web", "owner": "Ayesha Khan", "status": "Open", "created": "Sample"},
-            {"title": "Library Catalogue", "category": "Library", "owner": "Ali Raza", "status": "In Progress", "created": "Sample"},
-            {"title": "Event Planner", "category": "Events", "owner": "Sara Ahmed", "status": "Completed", "created": "Sample"},
-        ],
-        "activity": [
-            {"title": "Record updated", "person": "Ayesha Khan", "time": "Sample", "kind": "Update"},
-            {"title": "Record completed", "person": "Sara Ahmed", "time": "Sample", "kind": "Completed"},
-        ],
+        "is_sample": is_sample,
+        "sign_in_required": is_sample,
+        "metrics": _kpi_cards(0, 0, 0, 0, 0, 0, 0),
+        "summary": {
+            "total_assets": 0,
+            "authorized_assets": 0,
+            "total_assessments": 0,
+            "completed_assessments": 0,
+            "open_ports": 0,
+            "total_findings": 0,
+            "active_findings": 0,
+            "resolved_findings": 0,
+            "overall_risk_level": "None",
+            "max_cvss": None,
+            "severity_counts": zero_counts,
+        },
+        "severity_distribution": _severity_distribution(zero_counts),
+        **chart_series({}, today),
+        "asset_risks": [],
+        "recent_assessments": [],
+        "latest_findings": [],
+        "records": [],
+        "activity": [],
     }
 
 
-def get_dashboard():
+def get_dashboard(authenticated=True, user=None):
+    """Aggregate real SQLite security analytics for the authenticated user."""
     today = datetime.now(timezone.utc).date()
-    # A new installation may not have run init-db yet.
+    if not authenticated or user is None or not getattr(user, "is_authenticated", False):
+        return empty_dashboard(today, is_sample=True)
+
     inspector = inspect(db.engine)
-    if not any(inspector.has_table(name) for name in ("users", "records", "activities")):
-        return sample_dashboard(today)
+    required_tables = (
+        "users",
+        "records",
+        "activities",
+        "assets",
+        "assessments",
+        "port_results",
+        "vulnerability_findings",
+    )
+    if not all(inspector.has_table(name) for name in required_tables):
+        return empty_dashboard(today, is_sample=False)
 
-    record_count = db.session.query(func.count(Record.id)).scalar()
-    member_count = db.session.query(func.count(User.id)).scalar()
-    activity_count = db.session.query(func.count(Activity.id)).scalar()
-    if not any((record_count, member_count, activity_count)):
-        return sample_dashboard(today)
+    is_admin = getattr(user, "role", "user") == "admin"
 
-    counts = dict(db.session.query(Record.status, func.count(Record.id)).group_by(Record.status).all())
-    project_count = db.session.query(func.count(func.distinct(Record.category))).scalar()
-    recent_records = Record.query.options(joinedload(Record.user)).order_by(
-        Record.created_at.desc(), Record.id.desc()
-    ).limit(6).all()
-    recent_activity = Activity.query.options(joinedload(Activity.user)).order_by(
-        Activity.timestamp.desc(), Activity.id.desc()
-    ).limit(5).all()
+    # Assets
+    asset_query = Asset.query
+    if not is_admin:
+        asset_query = asset_query.filter(Asset.owner_id == user.id)
+    total_assets = asset_query.count()
+    authorized_assets = asset_query.filter(Asset.is_authorized.is_(True)).count()
 
+    # Assessments & Open Ports
+    assess_query = Assessment.query.join(Asset, Assessment.asset_id == Asset.id)
+    port_query = (
+        PortResult.query.join(Assessment, PortResult.assessment_id == Assessment.id)
+        .join(Asset, Assessment.asset_id == Asset.id)
+    )
+    if not is_admin:
+        assess_query = assess_query.filter(Asset.owner_id == user.id)
+        port_query = port_query.filter(Asset.owner_id == user.id)
+
+    total_assessments = assess_query.count()
+    completed_assessments = assess_query.filter(Assessment.status == "Completed").count()
+    open_ports = port_query.filter(PortResult.state == "open").count()
+
+    # Assessment activity trend over the last 28 days (real Assessment.started_at rows)
     start = datetime.combine(today - timedelta(days=27), time.min)
     end = datetime.combine(today + timedelta(days=1), time.min)
-    rows = db.session.query(func.date(Record.created_at), func.count(Record.id)).filter(
-        Record.created_at >= start, Record.created_at < end
-    ).group_by(func.date(Record.created_at)).all()
-    daily = {datetime.strptime(day, "%Y-%m-%d").date(): count for day, count in rows}
+    trend_query = (
+        db.session.query(func.date(Assessment.started_at), func.count(Assessment.id))
+        .join(Asset, Assessment.asset_id == Asset.id)
+        .filter(Assessment.started_at >= start, Assessment.started_at < end)
+    )
+    if not is_admin:
+        trend_query = trend_query.filter(Asset.owner_id == user.id)
+    trend_rows = trend_query.group_by(func.date(Assessment.started_at)).all()
+    daily_assessments = {
+        datetime.strptime(day, "%Y-%m-%d").date(): count
+        for day, count in trend_rows
+        if day
+    }
+
+    # Risk & Findings overview (reusing Stage 5 risk service)
+    risk_overview = build_risk_overview(user)
+    risk_summary = risk_overview["summary"]
+    severity_counts = risk_summary["severity_counts"]
+
+    # Recent Assessments (latest 5)
+    recent_assessments = list_assessment_history(user=user)[:5]
+
+    # Latest Findings (latest 5)
+    findings_query = (
+        VulnerabilityFinding.query.options(
+            joinedload(VulnerabilityFinding.asset),
+            joinedload(VulnerabilityFinding.assessment),
+        )
+        .join(Asset, VulnerabilityFinding.asset_id == Asset.id)
+    )
+    if not is_admin:
+        findings_query = findings_query.filter(Asset.owner_id == user.id)
+    latest_finding_rows = (
+        findings_query.order_by(
+            VulnerabilityFinding.created_at.desc(), VulnerabilityFinding.id.desc()
+        )
+        .limit(5)
+        .all()
+    )
+    latest_findings = [
+        {
+            "id": f.id,
+            "assessment_id": f.assessment_id,
+            "cve_id": f.cve_id,
+            "title": f.title,
+            "asset_name": f.asset.name if f.asset else "Removed Asset",
+            "affected_service": f.affected_service,
+            "port_number": f.port_number,
+            "cvss_score": f.cvss_score,
+            "risk_level": classify_risk_level(f.cvss_score),
+            "status": f.status,
+            "created": display_time(f.created_at),
+        }
+        for f in latest_finding_rows
+    ]
+
+    # Recent Workspace Records & Activity
+    recent_records = (
+        Record.query.options(joinedload(Record.user))
+        .order_by(Record.created_at.desc(), Record.id.desc())
+        .limit(5)
+        .all()
+    )
+    activity_query = Activity.query.options(joinedload(Activity.user))
+    if not is_admin:
+        activity_query = activity_query.filter(Activity.user_id == user.id)
+    recent_activity = (
+        activity_query.order_by(Activity.timestamp.desc(), Activity.id.desc())
+        .limit(6)
+        .all()
+    )
 
     return {
         "is_sample": False,
-        "metrics": metrics(project_count, record_count, member_count, counts.get("Resolved", 0)),
-        "status": status_items(counts),
-        **chart_series(daily, today),
+        "sign_in_required": False,
+        "metrics": _kpi_cards(
+            total_assets,
+            authorized_assets,
+            total_assessments,
+            completed_assessments,
+            open_ports,
+            risk_summary["total_findings"],
+            risk_summary["active_findings"],
+        ),
+        "summary": {
+            "total_assets": total_assets,
+            "authorized_assets": authorized_assets,
+            "total_assessments": total_assessments,
+            "completed_assessments": completed_assessments,
+            "open_ports": open_ports,
+            "total_findings": risk_summary["total_findings"],
+            "active_findings": risk_summary["active_findings"],
+            "resolved_findings": risk_summary["resolved_findings"],
+            "overall_risk_level": risk_summary["overall_risk_level"],
+            "max_cvss": risk_summary["max_cvss"],
+            "severity_counts": severity_counts,
+        },
+        "severity_distribution": _severity_distribution(severity_counts),
+        **chart_series(daily_assessments, today),
+        "asset_risks": risk_overview["asset_risks"][:6],
+        "recent_assessments": recent_assessments,
+        "latest_findings": latest_findings,
         "records": [
-            {"title": record.title, "category": record.category,
-             "owner": record.user.full_name if record.user else "Unknown",
-             "status": "Completed" if record.status == "Resolved" else record.status,
-             "created": display_time(record.created_at)}
+            {
+                "title": record.title,
+                "category": record.category,
+                "severity": record.severity,
+                "owner": record.user.full_name if record.user else "Unknown",
+                "status": "Completed" if record.status == "Resolved" else record.status,
+                "created": display_time(record.created_at),
+            }
             for record in recent_records
         ],
         "activity": [
-            {"title": entry.description, "person": entry.user.full_name if entry.user else "Unknown",
-             "time": display_time(entry.timestamp), "kind": entry.action}
+            {
+                "title": entry.description,
+                "person": entry.user.full_name if entry.user else "Unknown",
+                "time": display_time(entry.timestamp),
+                "kind": entry.action,
+            }
             for entry in recent_activity
         ],
     }

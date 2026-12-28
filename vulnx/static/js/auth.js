@@ -12,21 +12,18 @@ document.querySelectorAll('.auth-form').forEach((form) => {
     const confirmation = form.querySelector('#confirm-password');
     const password = form.querySelector('#password');
     const validateConfirmation = () => {
-        if (confirmation) {
-            confirmation.setCustomValidity(confirmation.value === password.value ? '' : 'Passwords must match.');
+        if (confirmation && password) {
+            confirmation.setCustomValidity(
+                confirmation.value === password.value ? '' : 'Passwords must match.'
+            );
         }
     };
-    form.addEventListener('input', () => {
-        validateConfirmation();
-        form.querySelector('.form-result').hidden = true;
-    });
-    form.addEventListener('submit', (event) => event.preventDefault());
-    form.querySelector('[data-check-form]').addEventListener('click', () => {
+    form.addEventListener('input', validateConfirmation);
+    form.addEventListener('submit', (event) => {
         validateConfirmation();
         form.classList.add('show-validation');
-        if (form.checkValidity()) {
-            form.querySelector('.form-result').hidden = false;
-        } else {
+        if (!form.checkValidity()) {
+            event.preventDefault();
             form.querySelector(':invalid')?.focus();
         }
     });

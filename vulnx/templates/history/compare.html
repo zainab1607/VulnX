@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% block title %}Scan Comparison · VulnX{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/records.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/assets.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/assessments.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/risk.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/history.css') }}">
+{% endblock %}
+{% block shell %}
+<div class="dashboard-shell">
+    {% include "partials/workspace_sidebar.html" %}
+    <div class="dash-main">
+        <header class="dash-topbar">
+            <button class="menu-toggle" type="button" aria-controls="dashboard-sidebar" aria-expanded="false">☰ <span class="visually-hidden">Toggle navigation</span></button>
+            <span class="records-breadcrumb">
+                <a href="{{ url_for('home') }}">Dashboard</a> /
+                <a href="{{ url_for('history.history_page') }}">History</a> /
+                Scan Comparison
+            </span>
+        </header>
+        <main class="dash-content assets-content">
+            <div class="dash-heading">
+                <div>
+                    <span class="eyebrow">SIDE-BY-SIDE SCAN DIFF</span>
+                    <h1>Scan Comparison</h1>
+                    <p>Compare two persisted assessments of the same asset to track port, service version, vulnerability, and risk changes.</p>
+                </div>
+                <a class="record-button" href="{{ url_for('history.history_page') }}">Back to History</a>
+            </div>
+
+            <section class="dash-panel" aria-labelledby="compare-selector-title">
+                <div class="panel-heading">
+                    <div>
+                        <h2 id="compare-selector-title">Select Two Assessments</h2>
+                        <p>Choose an asset, then pick an earlier baseline scan and a newer comparison scan.</p>
+                    </div>
+                </div>
+                <form id="compare-form" class="compare-selector-grid">
+                    <div class="record-field">
+                        <label for="compare-asset">Asset</label>
+                        <select id="compare-asset" name="asset_id" required>
+                            <option value="">Select an asset...</option>
+                            {% for asset in assets %}
+                            <option value="{{ asset.id }}" {% if selected_asset_id == asset.id|string %}selected{% endif %}>
+                                {{ asset.name }} ({{ asset.target }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="record-field">
+                        <label for="compare-baseline">Baseline assessment (earlier)</label>
+                        <select id="compare-baseline" name="baseline_id" required>
+                            <option value="">Select baseline scan...</option>
+                        </select>
+                    </div>
+                    <div class="record-field">
+                        <label for="compare-current">Comparison assessment (newer)</label>
+                        <select id="compare-current" name="current_id" required>
+                            <option value="">Select newer scan...</option>
+                        </select>
+                    </div>
+                    <div class="assessment-launch-action">
+                        <button type="submit" class="record-primary" id="run-compare-btn">Compare</button>
+                    </div>
+                </form>
+                <div id="compare-error" class="records-feedback is-error" role="alert" {% if not error %}hidden{% endif %}>{{ error or "" }}</div>
+            </section>
+
+            <div id="compare-results" hidden>
+                <section class="compare-side-by-side" aria-label="Baseline versus comparison metadata">
+                    <article class="dash-panel">
+                        <span class="eyebrow">BASELINE SCAN</span>
+                        <h2 id="cmp-base-title">Assessment</h2>
+                        <p id="cmp-base-meta" class="muted-text"></p>
+                        <div class="compare-kpi-row">
+                            <div><span>Risk Score</span><strong id="cmp-base-score">—</strong></div>
+                            <div><span>Risk Level</span><strong id="cmp-base-level">—</strong></div>
+                            <div><span>Ports</span><strong id="cmp-base-ports">0</strong></div>
+                            <div><span>Findings</span><strong id="cmp-base-findings">0</strong></div>
+                        </div>
+                    </article>
+                    <article class="dash-panel">
+                        <span class="eyebrow">COMPARISON SCAN</span>
+                        <h2 id="cmp-curr-title">Assessment</h2>
+                        <p id="cmp-curr-meta" class="muted-text"></p>
+                        <div class="compare-kpi-row">
+                            <div><span>Risk Score</span><strong id="cmp-curr-score">—</strong></div>
+                            <div><span>Risk Level</span><strong id="cmp-curr-level">—</strong></div>
+                            <div><span>Ports</span><strong id="cmp-curr-ports">0</strong></div>
+                            <div><span>Findings</span><strong id="cmp-curr-findings">0</strong></div>
+                        </div>
+                    </article>
+                </section>
+
+                <section class="metric-grid assets-metrics" aria-label="Comparison delta summary">
+                    <article class="metric-card">
+                        <span class="metric-icon" aria-hidden="true">±</span>
+                        <div class="metric-label">Risk score change</div>
+                        <div class="metric-value" id="cmp-risk-delta">—</div>
+                        <div class="metric-detail" id="cmp-risk-trend">Overall trend</div>
+                    </article>
+                    <article class="metric-card">
+                        <span class="metric-icon" aria-hidden="true">◎</span>
+                        <div class="metric-label">Port changes</div>
+                        <div class="metric-value" id="cmp-port-delta">0</div>
+                        <div class="metric-detail" id="cmp-port-detail">0 new · 0 removed · 0 changed</div>
+                    </article>
+                    <article class="metric-card">
+                        <span class="metric-icon" aria-hidden="true">⚠</span>
+                        <div class="metric-label">New findings</div>
+                        <div class="metric-value" id="cmp-new-findings">0</div>
+                        <div class="metric-detail">Appeared in comparison scan</div>
+                    </article>
+                    <article class="metric-card">
+                        <span class="metric-icon" aria-hidden="true">✓</span>
+                        <div class="metric-label">Resolved findings</div>
+                        <div class="metric-value" id="cmp-resolved-findings">0</div>
+                        <div class="metric-detail">No longer detected or resolved</div>
+                    </article>
+                </section>
+
+                <section class="dash-panel table-panel" aria-labelledby="cmp-ports-heading">
+                    <div class="panel-heading">
+                        <div>
+                            <h2 id="cmp-ports-heading">Port &amp; Service Changes</h2>
+                            <p>Distinguishing newly discovered, removed, version-changed, and unchanged ports.</p>
+                        </div>
+                    </div>
+                    <div class="records-table-wrap">
+                        <table class="records-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Change</th>
+                                    <th scope="col">Port / Protocol</th>
+                                    <th scope="col">Baseline Service &amp; Version</th>
+                                    <th scope="col">Comparison Service &amp; Version</th>
+                                </tr>
+                            </thead>
+                            <tbody id="cmp-ports-body"></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section class="dash-panel table-panel" aria-labelledby="cmp-findings-heading">
+                    <div class="panel-heading">
+                        <div>
+                            <h2 id="cmp-findings-heading">Vulnerability &amp; Severity Changes</h2>
+                            <p>New findings, resolved findings, severity shifts, and unchanged findings.</p>
+                        </div>
+                    </div>
+                    <div class="records-table-wrap">
+                        <table class="records-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Change</th>
+                                    <th scope="col">CVE &amp; Title</th>
+                                    <th scope="col">Service / Port</th>
+                                    <th scope="col">Severity &amp; CVSS</th>
+                                    <th scope="col">Notes</th>
+                                </tr>
+                            </thead>
+                            <tbody id="cmp-findings-body"></tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+</div>
+<script id="compare-bootstrap" type="application/json">{{ {"assessments": assessments, "comparison": comparison, "selected_asset_id": selected_asset_id, "selected_baseline_id": selected_baseline_id, "selected_current_id": selected_current_id}|tojson }}</script>
+<script src="{{ url_for('static', filename='js/compare.js') }}" defer></script>
+{% endblock %}

@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Records · VulnX{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/records.css') }}">
+{% endblock %}
+{% block shell %}
+<div class="dashboard-shell">
+    {% include "partials/workspace_sidebar.html" %}
+    <div class="dash-main">
+        <header class="dash-topbar">
+            <button class="menu-toggle" type="button" aria-controls="dashboard-sidebar" aria-expanded="false">☰ <span class="visually-hidden">Toggle navigation</span></button>
+            <span class="records-breadcrumb"><a href="{{ url_for('home') }}">Dashboard</a> / Records</span>
+        </header>
+        <main class="dash-content records-content">
+            <div class="dash-heading">
+                <div><span class="eyebrow">UNIVERSITY WORKSPACE</span><h1>Records</h1>
+                <p>Create, review, and manage security records saved in SQLite.</p></div>
+                <button type="button" class="record-primary" id="add-record">Add record</button>
+            </div>
+            <div id="records-feedback" class="records-feedback" role="status" aria-live="polite" hidden></div>
+            <section class="dash-panel" aria-label="Records listing">
+                <div class="records-filters">
+                    <div class="record-field"><label for="records-search">Search</label>
+                        <input id="records-search" type="search" placeholder="Search by title or description">
+                    </div>
+                    <div class="record-field"><label for="category-filter">Category</label>
+                        <select id="category-filter">
+                            <option value="">All categories</option>
+                            {% for item in categories %}
+                            <option value="{{ item }}">{{ item }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="record-field"><label for="severity-filter">Severity</label>
+                        <select id="severity-filter">
+                            <option value="">All severities</option>
+                            {% for item in severities %}
+                            <option value="{{ item }}">{{ item }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="record-field"><label for="status-filter">Status</label>
+                        <select id="status-filter">
+                            <option value="">All statuses</option>
+                            {% for item in statuses %}
+                            <option value="{{ item }}">{{ item }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                {% include "partials/records_table.html" %}
+                <div class="records-pagination">
+                    <span id="page-summary" aria-live="polite"></span>
+                    <div><button type="button" class="record-button" id="previous-page">Previous</button>
+                    <button type="button" class="record-button" id="next-page">Next</button></div>
+                </div>
+                <noscript><style>#records-loading { display: none; }</style>
+                    <p>Enable JavaScript to manage workspace records.</p>
+                </noscript>
+            </section>
+        </main>
+    </div>
+</div>
+{% include "partials/record_form.html" %}
+<script src="{{ url_for('static', filename='js/records.js') }}" defer></script>
+{% endblock %}

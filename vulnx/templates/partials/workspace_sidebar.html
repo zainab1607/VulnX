@@ -1,0 +1,34 @@
+    <aside class="dash-sidebar" id="dashboard-sidebar">
+        <a class="dash-brand" href="{{ url_for('home') }}">
+            <span class="brand-mark" aria-hidden="true">V</span><span>VulnX<small>University Workspace</small></span>
+        </a>
+        <div class="nav-heading">WORKSPACE</div>
+        <nav class="dash-nav" aria-label="Dashboard navigation">
+            <a href="{{ url_for('home', _anchor='overview') if request.endpoint != 'home' else '#overview' }}"{% if request.endpoint == 'home' %} class="active" aria-current="location"{% endif %}><span aria-hidden="true">▦</span> Overview</a>
+            <a href="{{ url_for('assets.assets_page') }}"{% if request.endpoint == 'assets.assets_page' %} class="active" aria-current="page"{% endif %}><span aria-hidden="true">⬡</span> Assets</a>
+            <a href="{{ url_for('assessments.assessments_page') }}"{% if request.endpoint in ('assessments.assessments_page', 'assessments.assessment_detail_page') %} class="active" aria-current="page"{% endif %}><span aria-hidden="true">◎</span> Assessments</a>
+            <a href="{{ url_for('history.history_page') }}"{% if request.endpoint in ('history.history_page', 'history.compare_page') %} class="active" aria-current="page"{% endif %}><span aria-hidden="true">◷</span> History</a>
+            <a href="{{ url_for('findings.findings_page') }}"{% if request.endpoint == 'findings.findings_page' %} class="active" aria-current="page"{% endif %}><span aria-hidden="true">⚠</span> Findings</a>
+            <a href="{{ url_for('risk.risk_overview_page') }}"{% if request.endpoint == 'risk.risk_overview_page' %} class="active" aria-current="page"{% endif %}><span aria-hidden="true">◆</span> Risk Overview</a>
+            <a href="{{ url_for('reports.reports_page') }}"{% if request.endpoint == 'reports.reports_page' %} class="active" aria-current="page"{% endif %}><span aria-hidden="true">⎙</span> Reports</a>
+            <a href="{{ url_for('records_ui.records_page') }}"{% if request.endpoint == 'records_ui.records_page' %} class="active" aria-current="page"{% endif %}><span aria-hidden="true">▤</span> Records</a>
+            <a href="{{ url_for('home', _anchor='activity') if request.endpoint != 'home' else '#activity' }}"><span aria-hidden="true">◷</span> Activity</a>
+            <a href="{{ url_for('home', _anchor='task-status') if request.endpoint != 'home' else '#task-status' }}"><span aria-hidden="true">◉</span> Severity</a>
+        </nav>
+        <div class="sidebar-foot">
+            <span class="nav-heading">ACCOUNT</span>
+            {% if current_user.is_authenticated %}
+            <div class="sidebar-user">
+                <strong>{{ current_user.full_name }}</strong>
+                <small>{{ current_user.email }}</small>
+            </div>
+            <form method="post" action="{{ url_for('auth.logout') }}" class="sidebar-logout-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="sidebar-logout-button">Sign out</button>
+            </form>
+            {% else %}
+            <a href="{{ url_for('auth.login') }}">Sign in</a>
+            <a href="{{ url_for('auth.register') }}">Register</a>
+            {% endif %}
+        </div>
+    </aside>

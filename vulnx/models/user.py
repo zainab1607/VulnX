@@ -20,6 +20,10 @@ class User(UserMixin, db.Model):
 
     records = db.relationship("Record", back_populates="user", passive_deletes="all")
     activities = db.relationship("Activity", back_populates="user", passive_deletes="all")
+    assets = db.relationship("Asset", back_populates="owner", passive_deletes="all")
+    assessments = db.relationship(
+        "Assessment", back_populates="owner", passive_deletes="all"
+    )
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)

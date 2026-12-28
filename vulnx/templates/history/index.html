@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}Assessment History · VulnX{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/records.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/assets.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/assessments.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/risk.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/history.css') }}">
+{% endblock %}
+{% block shell %}
+<div class="dashboard-shell">
+    {% include "partials/workspace_sidebar.html" %}
+    <div class="dash-main">
+        <header class="dash-topbar">
+            <button class="menu-toggle" type="button" aria-controls="dashboard-sidebar" aria-expanded="false">☰ <span class="visually-hidden">Toggle navigation</span></button>
+            <span class="records-breadcrumb"><a href="{{ url_for('home') }}">Dashboard</a> / Assessment History</span>
+        </header>
+        <main class="dash-content assets-content">
+            <div class="dash-heading">
+                <div>
+                    <span class="eyebrow">HISTORICAL TIMELINE &amp; AUDITING</span>
+                    <h1>Assessment History</h1>
+                    <p>Browse past network assessments, inspect severity breakdowns, and compare scans of the same asset over time.</p>
+                </div>
+                <div class="record-actions">
+                    <a class="record-button" href="{{ url_for('history.compare_page') }}">Compare Scans</a>
+                    <a class="record-primary" href="{{ url_for('assessments.assessments_page') }}">New Assessment</a>
+                </div>
+            </div>
+
+            <section class="metric-grid assets-metrics" aria-label="History summary">
+                <article class="metric-card">
+                    <span class="metric-icon" aria-hidden="true">◷</span>
+                    <div class="metric-label">Matching scans</div>
+                    <div class="metric-value" id="hist-total">{{ history|length }}</div>
+                    <div class="metric-detail">Stored SQLite assessments</div>
+                </article>
+                <article class="metric-card">
+                    <span class="metric-icon" aria-hidden="true">✓</span>
+                    <div class="metric-label">Completed</div>
+                    <div class="metric-value" id="hist-completed">{{ history|selectattr('status', 'equalto', 'Completed')|list|length }}</div>
+                    <div class="metric-detail">Successful scan runs</div>
+                </article>
+                <article class="metric-card">
+                    <span class="metric-icon" aria-hidden="true">◎</span>
+                    <div class="metric-label">Ports logged</div>
+                    <div class="metric-value" id="hist-ports">{{ history|sum(attribute='total_ports') }}</div>
+                    <div class="metric-detail">Across filtered history</div>
+                </article>
+                <article class="metric-card">
+                    <span class="metric-icon" aria-hidden="true">⚠</span>
+                    <div class="metric-label">Findings logged</div>
+                    <div class="metric-value" id="hist-findings">{{ history|sum(attribute='total_findings') }}</div>
+                    <div class="metric-detail">Potential CVEs recorded</div>
+                </article>
+            </section>
+
+            <div id="history-feedback" class="records-feedback" role="status" aria-live="polite" hidden></div>
+
+            <section class="dash-panel" aria-label="Filter assessment history">
+                <div class="history-filters-grid">
+                    <div class="record-field">
+                        <label for="history-search">Search</label>
+                        <input id="history-search" type="search" placeholder="Asset name, IP, or #ID">
+                    </div>
+                    <div class="record-field">
+                        <label for="history-asset-filter">Asset</label>
+                        <select id="history-asset-filter">
+                            <option value="">All assets</option>
+                            {% for asset in assets %}
+                            <option value="{{ asset.id }}">{{ asset.name }} ({{ asset.target }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="record-field">
+                        <label for="history-status-select">Status</label>
+                        <select id="history-status-select">
+                            <option value="">All statuses</option>
+                            {% for s in statuses %}
+                            <option value="{{ s }}">{{ s }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="record-field">
+                        <label for="history-date-from">From date</label>
+                        <input id="history-date-from" type="date">
+                    </div>
+                    <div class="record-field">
+                        <label for="history-date-to">To date</label>
+                        <input id="history-date-to" type="date">
+                    </div>
+                </div>
+
+                <div class="records-table-wrap">
+                    <table class="records-table history-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">ID</th>
+                                <th scope="col">Asset &amp; Target</th>
+                                <th scope="col">Date &amp; Time</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Ports</th>
+                                <th scope="col">Findings (C / H / M / L)</th>
+                                <th scope="col">Duration</th>
+                                <th scope="col">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-table-body"></tbody>
+                    </table>
+                </div>
+                <div id="history-empty" class="records-state" role="status" hidden>
+                    <strong>No assessment history found</strong>
+                    <p>Run an authorized network assessment or broaden your filters.</p>
+                </div>
+            </section>
+
+            <section class="dash-panel table-panel" aria-labelledby="timeline-title">
+                <div class="panel-heading">
+                    <div>
+                        <h2 id="timeline-title">Assessment Timeline</h2>
+                        <p>Chronological audit trail of persisted assessments and risk posture.</p>
+                    </div>
+                </div>
+                <ol id="history-timeline" class="assessment-timeline"></ol>
+                <div id="timeline-empty" class="records-state" role="status" hidden>
+                    <strong>Timeline is empty</strong>
+                    <p>Completed and failed assessments will appear here chronologically.</p>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+<script id="history-initial-data" type="application/json">{{ history|tojson }}</script>
+<script src="{{ url_for('static', filename='js/history.js') }}" defer></script>
+{% endblock %}

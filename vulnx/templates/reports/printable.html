@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ report.report_type }} · VulnX</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/reports.css') }}">
+</head>
+<body class="print-body">
+    <div class="print-toolbar no-print">
+        <a href="{{ url_for('reports.reports_page') }}" class="print-btn">← Back to Reports</a>
+        <button type="button" class="print-btn print-btn-primary" onclick="window.print()">Print / Save as PDF</button>
+    </div>
+
+    <article class="print-sheet">
+        <header class="print-header">
+            <div>
+                <div class="print-brand">VULNX · VULNERABILITY ASSESSMENT REPORT</div>
+                <h1>{{ report.report_type }}</h1>
+                {% if mode == 'assessment' %}
+                <p>Assessment #{{ report.assessment.id }} · {{ report.assessment.asset_name }} ({{ report.assessment.target }})</p>
+                {% else %}
+                <p>Consolidated Security Summary across {{ report.summary.assets_count }} registered asset(s)</p>
+                {% endif %}
+            </div>
+            <div class="print-meta">
+                <div><strong>Generated:</strong> {{ report.generated_at }}</div>
+                <div><strong>Prepared by:</strong> {{ report.generated_by }}</div>
+            </div>
+        </header>
+
+        <div class="print-disclaimer">
+            <strong>Notice:</strong> {{ report.disclaimer }}
+        </div>
+
+        {% if mode == 'assessment' %}
+        <section class="print-section">
+            <h2>1. Assessment &amp; Risk Summary</h2>
+            <div class="print-grid">
+                <div><span>Asset</span><strong>{{ report.assessment.asset_name }}</strong></div>
+                <div><span>Target</span><strong>{{ report.assessment.target }}</strong></div>
+                <div><span>Status</span><strong>{{ report.assessment.status }}</strong></div>
+                <div><span>Duration</span><strong>{{ report.assessment.duration_label }}</strong></div>
+                <div><span>Overall Risk Level</span><strong>{{ report.risk.risk_level }}</strong></div>
+                <div><span>Risk Score</span><strong>{{ "%.1f / 100"|format(report.risk.risk_score) if report.risk.risk_score is not none else "Unscored" }}</strong></div>
+                <div><span>Peak CVSS</span><strong>{{ "%.1f"|format(report.risk.max_cvss) if report.risk.max_cvss is not none else "Not scored" }}</strong></div>
+                <div><span>Open / Total Ports</span><strong>{{ report.assessment.open_ports }} / {{ report.assessment.total_ports }}</strong></div>
+            </div>
+        </section>
+
+        <section class="print-section">
+            <h2>2. Discovered Ports &amp; Services</h2>
+            <table class="print-table">
+                <thead>
+                    <tr><th>Port</th><th>Protocol</th><th>State</th><th>Service</th><th>Version</th></tr>
+                </thead>
+                <tbody>
+                    {% for port in report.ports %}
+                    <tr>
+                        <td>{{ port.port_number }}</td>
+                        <td>{{ port.protocol|upper }}</td>
+                        <td>{{ port.state }}</td>
+                        <td>{{ port.service }}</td>
+                        <td>{{ port.full_version }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="5">No ports were recorded for this assessment.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        <section class="print-section">
+            <h2>3. Potential Vulnerabilities &amp; Security Recommendations</h2>
+            <table class="print-table">
+                <thead>
+                    <tr><th>CVE ID</th><th>Service / Port</th><th>CVSS</th><th>Risk</th><th>Priority</th><th>Status</th><th>Remediation</th></tr>
+                </thead>
+                <tbody>
+                    {% for rec in report.recommendations %}
+                    <tr>
+                        <td>{{ rec.cve_id or "N/A" }}</td>
+                        <td>{{ rec.affected_service }} {% if rec.port_number %}(:{{ rec.port_number }}){% endif %}</td>
+                        <td>{{ "%.1f"|format(rec.cvss_score) if rec.cvss_score is not none else "Not scored" }}</td>
+                        <td>{{ rec.risk_level }}</td>
+                        <td>{{ rec.priority }}</td>
+                        <td>{{ rec.status }}</td>
+                        <td>{{ rec.remediation }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="7">No potential vulnerabilities were mapped for this assessment.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+        {% else %}
+        <section class="print-section">
+            <h2>1. Workspace Executive Summary</h2>
+            <div class="print-grid">
+                <div><span>Registered Assets</span><strong>{{ report.summary.assets_count }}</strong></div>
+                <div><span>Assessments</span><strong>{{ report.summary.assessments_count }}</strong></div>
+                <div><span>Total Findings</span><strong>{{ report.summary.total_findings }}</strong></div>
+                <div><span>Overall Risk</span><strong>{{ report.summary.overall_risk_level }}</strong></div>
+                <div><span>Critical</span><strong>{{ report.summary.severity_counts.Critical }}</strong></div>
+                <div><span>High</span><strong>{{ report.summary.severity_counts.High }}</strong></div>
+                <div><span>Medium</span><strong>{{ report.summary.severity_counts.Medium }}</strong></div>
+                <div><span>Low / Info / Unscored</span><strong>{{ report.summary.severity_counts.Low }} / {{ report.summary.severity_counts.Informational }} / {{ report.summary.severity_counts.Unscored }}</strong></div>
+            </div>
+        </section>
+
+        <section class="print-section">
+            <h2>2. Asset Risk Overview</h2>
+            <table class="print-table">
+                <thead>
+                    <tr><th>Asset</th><th>Target</th><th>Environment</th><th>Active Findings</th><th>Peak CVSS</th><th>Risk Score</th><th>Risk Level</th></tr>
+                </thead>
+                <tbody>
+                    {% for a in report.asset_risks %}
+                    <tr>
+                        <td>{{ a.asset_name }}</td>
+                        <td>{{ a.target }}</td>
+                        <td>{{ a.environment }}</td>
+                        <td>{{ a.active_findings }}</td>
+                        <td>{{ "%.1f"|format(a.max_cvss) if a.max_cvss is not none else "Not scored" }}</td>
+                        <td>{{ "%.1f"|format(a.risk_score) if a.risk_score is not none else "Unscored" }}</td>
+                        <td>{{ a.risk_level }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="7">No registered assets yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        <section class="print-section">
+            <h2>3. Prioritized Security Recommendations</h2>
+            <table class="print-table">
+                <thead>
+                    <tr><th>Asset</th><th>CVE ID</th><th>Risk</th><th>Priority</th><th>Status</th><th>Remediation</th></tr>
+                </thead>
+                <tbody>
+                    {% for rec in report.recommendations %}
+                    <tr>
+                        <td>{{ rec.asset_name }}</td>
+                        <td>{{ rec.cve_id or "N/A" }}</td>
+                        <td>{{ rec.risk_level }}</td>
+                        <td>{{ rec.priority }}</td>
+                        <td>{{ rec.status }}</td>
+                        <td>{{ rec.remediation }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="6">No recommendations generated yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+        {% endif %}
+    </article>
+</body>
+</html>

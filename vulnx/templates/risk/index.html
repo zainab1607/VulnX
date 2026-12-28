@@ -1,0 +1,256 @@
+{% extends "base.html" %}
+{% block title %}Risk Overview · VulnX{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/records.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/assets.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/findings.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/risk.css') }}">
+{% endblock %}
+{% block shell %}
+<div class="dashboard-shell">
+    {% include "partials/workspace_sidebar.html" %}
+    <div class="dash-main">
+        <header class="dash-topbar">
+            <button class="menu-toggle" type="button" aria-controls="dashboard-sidebar" aria-expanded="false">☰ <span class="visually-hidden">Toggle navigation</span></button>
+            <span class="records-breadcrumb"><a href="{{ url_for('home') }}">Dashboard</a> / Risk Overview</span>
+        </header>
+        <main class="dash-content assets-content">
+            <div class="dash-heading">
+                <div>
+                    <span class="eyebrow">RISK CLASSIFICATION &amp; REMEDIATION</span>
+                    <h1>Risk Overview</h1>
+                    <p>CVSS-based risk posture, asset risk ranking, and prioritized security recommendations derived from stored findings.</p>
+                </div>
+                <div class="record-actions">
+                    <a class="record-button" href="{{ url_for('findings.findings_page') }}">Manage Findings</a>
+                    <a class="record-primary" href="{{ url_for('assessments.assessments_page') }}">Run Assessment</a>
+                </div>
+            </div>
+
+            <div class="potential-banner" role="note">
+                <strong>CVSS Scoring Policy:</strong> Risk levels follow CVSS base score bands (Critical 9.0–10.0, High 7.0–8.9, Medium 4.0–6.9, Low 0.1–3.9, Informational 0.0). Findings without a CVSS score are labeled <strong>Unscored</strong> — scores are never invented. Only unresolved findings count toward active asset risk.
+            </div>
+
+            <section class="risk-card-grid" aria-label="Risk severity summary">
+                <article class="metric-card">
+                    <span class="metric-icon" aria-hidden="true">◆</span>
+                    <div class="metric-label">Total findings</div>
+                    <div class="metric-value" id="risk-total">{{ overview.summary.total_findings }}</div>
+                    <div class="metric-detail" id="risk-total-detail">{{ overview.summary.active_findings }} active · {{ overview.summary.resolved_findings }} resolved</div>
+                </article>
+                <article class="metric-card risk-card-critical">
+                    <span class="metric-icon" aria-hidden="true">!</span>
+                    <div class="metric-label">Critical (9.0–10.0)</div>
+                    <div class="metric-value" id="risk-critical">{{ overview.summary.severity_counts.Critical }}</div>
+                    <div class="metric-detail" id="risk-critical-detail">{{ overview.summary.active_severity_counts.Critical }} unresolved</div>
+                </article>
+                <article class="metric-card risk-card-high">
+                    <span class="metric-icon" aria-hidden="true">▲</span>
+                    <div class="metric-label">High (7.0–8.9)</div>
+                    <div class="metric-value" id="risk-high">{{ overview.summary.severity_counts.High }}</div>
+                    <div class="metric-detail" id="risk-high-detail">{{ overview.summary.active_severity_counts.High }} unresolved</div>
+                </article>
+                <article class="metric-card risk-card-medium">
+                    <span class="metric-icon" aria-hidden="true">●</span>
+                    <div class="metric-label">Medium (4.0–6.9)</div>
+                    <div class="metric-value" id="risk-medium">{{ overview.summary.severity_counts.Medium }}</div>
+                    <div class="metric-detail" id="risk-medium-detail">{{ overview.summary.active_severity_counts.Medium }} unresolved</div>
+                </article>
+                <article class="metric-card risk-card-low">
+                    <span class="metric-icon" aria-hidden="true">◉</span>
+                    <div class="metric-label">Low / Info / Unscored</div>
+                    <div class="metric-value" id="risk-low">{{ overview.summary.severity_counts.Low }}</div>
+                    <div class="metric-detail" id="risk-low-detail">{{ overview.summary.severity_counts.Informational }} info · {{ overview.summary.severity_counts.Unscored }} unscored</div>
+                </article>
+            </section>
+
+            <div class="chart-grid risk-charts-grid">
+                <section class="dash-panel" aria-labelledby="risk-dist-title">
+                    <div class="panel-heading">
+                        <div>
+                            <h2 id="risk-dist-title">Overall Risk Distribution</h2>
+                            <p id="risk-posture-summary">
+                                Overall Risk Level: <strong>{{ overview.summary.overall_risk_level }}</strong>
+                                · Peak CVSS: <strong>{{ "%.1f"|format(overview.summary.max_cvss) if overview.summary.max_cvss is not none else "Not scored" }}</strong>
+                            </p>
+                        </div>
+                    </div>
+                    <div class="status-chart risk-donut-wrap">
+                        <div class="donut" id="risk-donut" role="img" aria-label="Risk severity distribution">
+                            <div>
+                                <strong id="risk-donut-total">{{ overview.summary.total_findings }}</strong>
+                                <span>Findings</span>
+                            </div>
+                        </div>
+                        <div class="status-legend" id="risk-legend"></div>
+                    </div>
+                </section>
+
+                <section class="dash-panel" aria-labelledby="top-assets-title">
+                    <div class="panel-heading">
+                        <div>
+                            <h2 id="top-assets-title">Highest-Risk Assets</h2>
+                            <p>Top assets ranked by active risk score (0–100) and peak CVSS</p>
+                        </div>
+                    </div>
+                    <div id="top-assets-bars" class="risk-bar-list"></div>
+                </section>
+            </div>
+
+            <div id="risk-feedback" class="records-feedback" role="status" aria-live="polite" hidden></div>
+
+            <section class="dash-panel table-panel" aria-labelledby="asset-ranking-title">
+                <div class="panel-heading">
+                    <div>
+                        <h2 id="asset-ranking-title">Asset Risk Ranking</h2>
+                        <p>Risk score and active finding breakdown per registered asset.</p>
+                    </div>
+                </div>
+                <div class="records-table-wrap">
+                    <table class="records-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Asset</th>
+                                <th scope="col">Target</th>
+                                <th scope="col">Environment</th>
+                                <th scope="col">Active Findings</th>
+                                <th scope="col">Peak CVSS</th>
+                                <th scope="col">Risk Score</th>
+                                <th scope="col">Risk Level</th>
+                            </tr>
+                        </thead>
+                        <tbody id="asset-risk-body"></tbody>
+                    </table>
+                </div>
+                <div id="asset-risk-empty" class="records-state" role="status" hidden>
+                    <strong>No assets found</strong>
+                    <p>Register an authorized asset and run an assessment to calculate risk scores.</p>
+                </div>
+            </section>
+
+            <section class="dash-panel table-panel" aria-labelledby="assessment-risk-title">
+                <div class="panel-heading">
+                    <div>
+                        <h2 id="assessment-risk-title">Assessment Risk Summary</h2>
+                        <p>Risk posture summarized for each recorded network assessment.</p>
+                    </div>
+                </div>
+                <div class="records-table-wrap">
+                    <table class="records-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Assessment</th>
+                                <th scope="col">Asset</th>
+                                <th scope="col">Findings</th>
+                                <th scope="col">Peak CVSS</th>
+                                <th scope="col">Risk Score</th>
+                                <th scope="col">Risk Level</th>
+                                <th scope="col">Report</th>
+                            </tr>
+                        </thead>
+                        <tbody id="assessment-risk-body"></tbody>
+                    </table>
+                </div>
+                <div id="assessment-risk-empty" class="records-state" role="status" hidden>
+                    <strong>No assessments recorded yet</strong>
+                    <p>Run an authorized network assessment to populate risk summaries.</p>
+                </div>
+            </section>
+
+            <section class="dash-panel table-panel" aria-labelledby="recommendations-title">
+                <div class="panel-heading">
+                    <div>
+                        <h2 id="recommendations-title">Findings &amp; Security Recommendations</h2>
+                        <p>Prioritized remediation guidance generated from actual stored vulnerability findings.</p>
+                    </div>
+                </div>
+                <div class="records-filters risk-rec-filters">
+                    <div class="record-field">
+                        <label for="rec-risk-filter">Risk level</label>
+                        <select id="rec-risk-filter">
+                            <option value="">All risk levels</option>
+                            {% for level in risk_levels %}
+                            <option value="{{ level }}">{{ level }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="record-field">
+                        <label for="rec-priority-filter">Priority</label>
+                        <select id="rec-priority-filter">
+                            <option value="">All priorities</option>
+                            {% for p in priorities %}
+                            <option value="{{ p }}">{{ p }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="record-field">
+                        <label for="rec-status-filter">Remediation status</label>
+                        <select id="rec-status-filter">
+                            <option value="">All statuses</option>
+                            {% for s in statuses %}
+                            <option value="{{ s }}">{{ s }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="records-table-wrap">
+                    <table class="records-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Finding &amp; CVE</th>
+                                <th scope="col">Asset</th>
+                                <th scope="col">Risk Level</th>
+                                <th scope="col">Priority</th>
+                                <th scope="col">Remediation Status</th>
+                                <th scope="col">Details</th>
+                            </tr>
+                        </thead>
+                        <tbody id="recommendations-body"></tbody>
+                    </table>
+                </div>
+                <div id="recommendations-empty" class="records-state" role="status" hidden>
+                    <strong>No recommendations match</strong>
+                    <p>Recommendations appear automatically once potential vulnerability findings are stored.</p>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+
+<dialog id="recommendation-dialog" class="record-dialog finding-dialog" aria-labelledby="rec-dialog-title">
+    <div class="record-view-body">
+        <div class="dialog-heading">
+            <div>
+                <span class="eyebrow">SECURITY RECOMMENDATION</span>
+                <h2 id="rec-dialog-title">Recommendation</h2>
+            </div>
+            <button type="button" class="record-button" data-close-rec-dialog aria-label="Close recommendation details">Close</button>
+        </div>
+        <dl class="record-detail-list">
+            <div><dt>Associated CVE</dt><dd id="rec-cve" class="target-code"></dd></div>
+            <div><dt>CVSS Score</dt><dd id="rec-cvss"></dd></div>
+            <div><dt>Risk Level</dt><dd id="rec-risk-level"></dd></div>
+            <div><dt>Priority</dt><dd id="rec-priority"></dd></div>
+            <div><dt>Asset</dt><dd id="rec-asset"></dd></div>
+            <div><dt>Remediation Status</dt><dd id="rec-status"></dd></div>
+        </dl>
+        <div class="record-detail-description">
+            <strong>Issue Explanation</strong>
+            <p id="rec-explanation"></p>
+        </div>
+        <div class="record-detail-description remediation-box">
+            <strong>Recommended Remediation</strong>
+            <p id="rec-remediation"></p>
+        </div>
+        <div class="dialog-actions">
+            <a id="rec-assessment-link" class="record-button" href="#">Open Assessment</a>
+            <button type="button" class="record-primary" data-close-rec-dialog>Done</button>
+        </div>
+    </div>
+</dialog>
+
+<script id="risk-initial-data" type="application/json">{{ overview|tojson }}</script>
+<script src="{{ url_for('static', filename='js/risk.js') }}" defer></script>
+{% endblock %}

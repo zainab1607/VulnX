@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block title %}Network Assessments · VulnX{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/records.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/assets.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/assessments.css') }}">
+{% endblock %}
+{% block shell %}
+<div class="dashboard-shell">
+    {% include "partials/workspace_sidebar.html" %}
+    <div class="dash-main">
+        <header class="dash-topbar">
+            <button class="menu-toggle" type="button" aria-controls="dashboard-sidebar" aria-expanded="false">☰ <span class="visually-hidden">Toggle navigation</span></button>
+            <span class="records-breadcrumb"><a href="{{ url_for('home') }}">Dashboard</a> / Network Assessments</span>
+        </header>
+        <main class="dash-content assets-content">
+            <div class="dash-heading">
+                <div>
+                    <span class="eyebrow">AUTHORIZED DISCOVERY</span>
+                    <h1>Network Assessments</h1>
+                    <p>Run conservative TCP port and service version discovery against authorized localhost or lab assets.</p>
+                </div>
+                <a class="record-button" href="{{ url_for('assets.assets_page') }}">Manage assets</a>
+            </div>
+
+            <section class="metric-grid assets-metrics" aria-label="Assessment statistics">
+                <article class="metric-card">
+                    <span class="metric-icon" aria-hidden="true">◎</span>
+                    <div class="metric-label">Total assessments</div>
+                    <div class="metric-value" id="stat-assessments-total">{{ stats.total }}</div>
+                    <div class="metric-detail">Recorded Nmap runs</div>
+                </article>
+                <article class="metric-card">
+                    <span class="metric-icon" aria-hidden="true">✓</span>
+                    <div class="metric-label">Completed</div>
+                    <div class="metric-value" id="stat-assessments-completed">{{ stats.completed }}</div>
+                    <div class="metric-detail">Finished without errors</div>
+                </article>
+                <article class="metric-card">
+                    <span class="metric-icon" aria-hidden="true">!</span>
+                    <div class="metric-label">Failed</div>
+                    <div class="metric-value" id="stat-assessments-failed">{{ stats.failed }}</div>
+                    <div class="metric-detail">Scanner or timeout errors</div>
+                </article>
+                <article class="metric-card">
+                    <span class="metric-icon" aria-hidden="true">▤</span>
+                    <div class="metric-label">Open ports logged</div>
+                    <div class="metric-value" id="stat-open-ports">{{ stats.open_ports }}</div>
+                    <div class="metric-detail">Across saved assessments</div>
+                </article>
+            </section>
+
+            <section class="dash-panel assessment-launcher" aria-labelledby="launcher-title">
+                <div class="panel-heading">
+                    <div>
+                        <h2 id="launcher-title">Start Authorized Assessment</h2>
+                        <p>Only explicitly authorized assets pointing to localhost or private lab targets may be assessed.</p>
+                    </div>
+                </div>
+                <form id="assessment-form" class="assessment-launch-grid">
+                    <div class="record-field">
+                        <label for="assessment-asset">Registered asset</label>
+                        <select id="assessment-asset" name="asset_id" required>
+                            <option value="">Select an authorized asset...</option>
+                            {% for asset in assets %}
+                            <option value="{{ asset.id }}" {% if not asset.is_authorized %}disabled{% endif %}>
+                                {{ asset.name }} ({{ asset.target }} · {{ asset.environment }}){% if not asset.is_authorized %} — Not Authorized{% endif %}
+                            </option>
+                            {% endfor %}
+                        </select>
+                        {% if not assets %}
+                        <span class="field-hint">No assets registered yet. <a href="{{ url_for('assets.assets_page') }}">Add an authorized asset first.</a></span>
+                        {% endif %}
+                    </div>
+                    <div class="record-field">
+                        <label for="assessment-profile">Assessment profile</label>
+                        <select id="assessment-profile" name="scan_profile" required>
+                            {% for key, profile in profiles.items() %}
+                            <option value="{{ key }}">{{ profile.label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="assessment-launch-action">
+                        <button type="submit" class="record-primary" id="start-assessment-btn">Start Assessment</button>
+                    </div>
+                </form>
+
+                <div id="assessment-progress" class="assessment-progress" role="status" aria-live="polite" hidden>
+                    <span class="loading-indicator" aria-hidden="true"></span>
+                    <div>
+                        <strong>Assessment in progress...</strong>
+                        <p id="assessment-progress-text">Running safe TCP port discovery and service detection with Nmap. Please wait.</p>
+                    </div>
+                </div>
+                <div id="assessments-feedback" class="records-feedback" role="status" aria-live="polite" hidden></div>
+            </section>
+
+            <section class="dash-panel table-panel" aria-labelledby="latest-results-title">
+                <div class="panel-heading">
+                    <div>
+                        <h2 id="latest-results-title">Latest Assessment Port &amp; Service Results</h2>
+                        <p id="latest-results-subtitle">Run an assessment or select one from history to inspect discovered services.</p>
+                    </div>
+                    <a id="latest-detail-link" class="record-button" href="#" hidden>Open detail page</a>
+                </div>
+                <div class="records-table-wrap">
+                    <table class="records-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Port</th>
+                                <th scope="col">Protocol</th>
+                                <th scope="col">State</th>
+                                <th scope="col">Service</th>
+                                <th scope="col">Version</th>
+                            </tr>
+                        </thead>
+                        <tbody id="latest-ports-body"></tbody>
+                    </table>
+                </div>
+                <div id="latest-ports-empty" class="records-state" role="status">
+                    <strong>No port results loaded yet</strong>
+                    <p>Start an assessment above to view discovered TCP ports and services.</p>
+                </div>
+            </section>
+
+            <section class="dash-panel table-panel" aria-labelledby="history-title">
+                <div class="panel-heading">
+                    <div>
+                        <h2 id="history-title">Assessment History</h2>
+                        <p>Every authorized assessment attempt and its status saved in SQLite.</p>
+                    </div>
+                    <div class="record-field history-filter-field">
+                        <label for="history-status-filter" class="visually-hidden">Filter by status</label>
+                        <select id="history-status-filter">
+                            <option value="">All statuses</option>
+                            <option value="Completed">Completed</option>
+                            <option value="Running">Running</option>
+                            <option value="Failed">Failed</option>
+                            <option value="Pending">Pending</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="records-table-wrap">
+                    <table class="records-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">ID</th>
+                                <th scope="col">Asset</th>
+                                <th scope="col">Target</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Open Ports</th>
+                                <th scope="col">Started</th>
+                                <th scope="col">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="assessments-history-body"></tbody>
+                    </table>
+                </div>
+                <div id="assessments-loading" class="records-state" role="status">
+                    <span class="loading-indicator" aria-hidden="true"></span> Loading assessment history...
+                </div>
+                <div id="assessments-empty" class="records-state" role="status" hidden>
+                    <strong>No assessments yet</strong>
+                    <p>Select an authorized asset above and click Start Assessment.</p>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+<script src="{{ url_for('static', filename='js/assessments.js') }}" defer></script>
+{% endblock %}

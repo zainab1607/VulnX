@@ -1,0 +1,68 @@
+<dialog id="record-dialog" class="record-dialog" aria-labelledby="dialog-title">
+    <form id="record-form">
+        <div class="dialog-heading">
+            <div><span class="eyebrow">WORKSPACE RECORD</span><h2 id="dialog-title">Add record</h2></div>
+            <button type="button" class="record-button" data-close-dialog aria-label="Close form">Close</button>
+        </div>
+        <div id="record-form-error" class="form-notice form-notice-error" role="alert" hidden></div>
+        <div class="record-field">
+            <label for="record-name">Title</label>
+            <input id="record-name" name="title" maxlength="200" required>
+        </div>
+        <div class="record-field">
+            <label for="record-description">Description</label>
+            <textarea id="record-description" name="description" rows="4" maxlength="2000" required></textarea>
+        </div>
+        <div class="record-field">
+            <label for="record-category">Category</label>
+            <select id="record-category" name="category" required>
+                {% for item in categories %}
+                <option value="{{ item }}">{{ item }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="record-field">
+            <label for="record-severity">Severity</label>
+            <select id="record-severity" name="severity" required>
+                {% for item in severities %}
+                <option value="{{ item }}">{{ item }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="record-field">
+            <label for="record-status">Status</label>
+            <select id="record-status" name="status" required>
+                {% for item in statuses %}
+                <option value="{{ item }}">{{ item }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="dialog-actions">
+            <button type="button" class="record-button" data-close-dialog>Cancel</button>
+            <button type="submit" class="record-primary" id="save-record-button">Save record</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="record-view-dialog" class="record-dialog" aria-labelledby="view-dialog-title">
+    <div class="record-view-body">
+        <div class="dialog-heading">
+            <div><span class="eyebrow">RECORD DETAILS</span><h2 id="view-dialog-title">Record</h2></div>
+            <button type="button" class="record-button" data-close-view aria-label="Close details">Close</button>
+        </div>
+        <dl class="record-detail-list">
+            <div><dt>Category</dt><dd id="view-category"></dd></div>
+            <div><dt>Severity</dt><dd id="view-severity"></dd></div>
+            <div><dt>Status</dt><dd id="view-status"></dd></div>
+            <div><dt>Owner</dt><dd id="view-owner"></dd></div>
+            <div><dt>Created</dt><dd id="view-created"></dd></div>
+        </dl>
+        <div class="record-detail-description">
+            <strong>Description</strong>
+            <p id="view-description"></p>
+        </div>
+        <div class="dialog-actions">
+            <button type="button" class="record-primary" data-close-view>Done</button>
+        </div>
+    </div>
+</dialog>

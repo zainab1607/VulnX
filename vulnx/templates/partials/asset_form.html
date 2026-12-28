@@ -1,0 +1,93 @@
+<dialog id="asset-dialog" class="record-dialog" aria-labelledby="asset-dialog-title">
+    <form id="asset-form">
+        <div class="dialog-heading">
+            <div><span class="eyebrow">NETWORK ASSET</span><h2 id="asset-dialog-title">Add asset</h2></div>
+            <button type="button" class="record-button" data-close-asset-dialog aria-label="Close form">Close</button>
+        </div>
+        <div id="asset-form-error" class="form-notice form-notice-error" role="alert" hidden></div>
+        <div class="record-field">
+            <label for="asset-name">Asset name</label>
+            <input id="asset-name" name="name" maxlength="120" placeholder="e.g. Local Lab Server" required>
+        </div>
+        <div class="record-field">
+            <label for="asset-target">IP address or hostname</label>
+            <input id="asset-target" name="target" maxlength="253" placeholder="e.g. 127.0.0.1 or lab-host.local" required>
+            <span class="field-hint">Enter a valid IPv4/IPv6 address or hostname without http://, ports, or paths.</span>
+        </div>
+        <div class="asset-form-row">
+            <div class="record-field">
+                <label for="asset-type">Asset type</label>
+                <select id="asset-type" name="asset_type" required>
+                    {% for item in asset_types %}
+                    <option value="{{ item }}">{{ item }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="record-field">
+                <label for="asset-environment">Environment</label>
+                <select id="asset-environment" name="environment" required>
+                    {% for item in environments %}
+                    <option value="{{ item }}">{{ item }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        <div class="record-field">
+            <label for="asset-description">Description</label>
+            <textarea id="asset-description" name="description" rows="3" maxlength="2000" placeholder="Role, operating system, or lab notes"></textarea>
+        </div>
+        <label class="authorization-check" for="asset-authorized">
+            <input id="asset-authorized" name="is_authorized" type="checkbox">
+            <span>
+                <strong>Authorization confirmation</strong>
+                <small>I confirm this system is localhost or I have explicit permission to assess it. Unchecked assets cannot be scanned.</small>
+            </span>
+        </label>
+        <div class="dialog-actions">
+            <button type="button" class="record-button" data-close-asset-dialog>Cancel</button>
+            <button type="submit" class="record-primary" id="save-asset-button">Save asset</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="asset-view-dialog" class="record-dialog" aria-labelledby="asset-view-title">
+    <div class="record-view-body">
+        <div class="dialog-heading">
+            <div><span class="eyebrow">ASSET DETAILS</span><h2 id="asset-view-title">Asset</h2></div>
+            <button type="button" class="record-button" data-close-asset-view aria-label="Close details">Close</button>
+        </div>
+        <dl class="record-detail-list">
+            <div><dt>IP / Hostname</dt><dd id="view-asset-target" class="target-code"></dd></div>
+            <div><dt>Asset Type</dt><dd id="view-asset-type"></dd></div>
+            <div><dt>Environment</dt><dd id="view-asset-environment"></dd></div>
+            <div><dt>Authorization</dt><dd id="view-asset-authorization"></dd></div>
+            <div><dt>Owner</dt><dd id="view-asset-owner"></dd></div>
+            <div><dt>Created</dt><dd id="view-asset-created"></dd></div>
+        </dl>
+        <div class="record-detail-description">
+            <strong>Description</strong>
+            <p id="view-asset-description"></p>
+        </div>
+        <div class="dialog-actions">
+            <button type="button" class="record-primary" data-close-asset-view>Done</button>
+        </div>
+    </div>
+</dialog>
+
+<dialog id="asset-delete-dialog" class="record-dialog" aria-labelledby="asset-delete-title">
+    <div class="record-view-body">
+        <div class="dialog-heading">
+            <div><span class="eyebrow">CONFIRM DELETION</span><h2 id="asset-delete-title">Delete asset?</h2></div>
+            <button type="button" class="record-button" data-close-asset-delete aria-label="Cancel deletion">Close</button>
+        </div>
+        <p class="delete-warning-text">
+            You are about to permanently remove <strong id="delete-asset-name"></strong>
+            (<span id="delete-asset-target" class="target-code"></span>) from your inventory.
+            This action will be recorded in the activity log.
+        </p>
+        <div class="dialog-actions">
+            <button type="button" class="record-button" data-close-asset-delete>Cancel</button>
+            <button type="button" class="record-button record-danger" id="confirm-delete-asset">Delete asset</button>
+        </div>
+    </div>
+</dialog>

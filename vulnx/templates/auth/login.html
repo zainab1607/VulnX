@@ -4,12 +4,15 @@
 {% block heading %}Welcome back{% endblock %}
 {% block subtitle %}Sign in to your workspace.{% endblock %}
 {% block form %}
-<form class="auth-form" novalidate>
-    {{ field('email', 'Email address', 'email', 'email', 'Enter a valid email address.') }}
+<form class="auth-form" method="post" action="{{ url_for('auth.login') }}" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if next_url %}
+    <input type="hidden" name="next" value="{{ next_url }}">
+    {% endif %}
+    {{ field('email', 'Email address', 'email', 'email', 'Enter a valid email address.', value=(form_data.email if form_data else '')) }}
     {{ field('password', 'Password', 'password', 'current-password', 'Enter your password.') }}
-    <div class="form-side-link"><a href="{{ url_for('forgot_password') }}">Forgot password?</a></div>
-    <button class="primary-action" type="button" data-check-form>Sign in</button>
-    <p class="form-result" role="status" hidden>Submission is currently disabled.</p>
+    <div class="form-side-link"><a href="{{ url_for('auth.forgot_password') }}">Forgot password?</a></div>
+    <button class="primary-action" type="submit">Sign in</button>
 </form>
 {% endblock %}
-{% block links %}New to VulnX? <a href="{{ url_for('register') }}">Create an account</a>{% endblock %}
+{% block links %}New to VulnX? <a href="{{ url_for('auth.register') }}">Create an account</a>{% endblock %}

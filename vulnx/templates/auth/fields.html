@@ -1,8 +1,10 @@
-{% macro field(id, label, type, autocomplete, message, min_length=none) %}
+{% macro field(id, label, type, autocomplete, message, min_length=none, name=none, value='') %}
 <div class="auth-field">
     <label for="{{ id }}">{{ label }}</label>
     <div class="input-wrap">
-        <input class="form-control" id="{{ id }}" type="{{ type }}" autocomplete="{{ autocomplete }}"
+        <input class="form-control" id="{{ id }}" name="{{ name or id.replace('-', '_') }}"
+               type="{{ type }}" autocomplete="{{ autocomplete }}"
+               {% if type != 'password' and value %}value="{{ value }}"{% endif %}
                required {% if min_length %}minlength="{{ min_length }}"{% endif %}
                aria-describedby="{{ id }}-error">
         {% if type == 'password' %}

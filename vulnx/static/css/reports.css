@@ -1,0 +1,97 @@
+.workspace-export-card { margin-bottom: 1.15rem; }
+
+/* Printable report styles (clean high-contrast paper layout) */
+.print-body {
+    margin: 0;
+    background: #eef2f7;
+    color: #152238;
+    font-family: system-ui, -apple-system, sans-serif;
+    padding: 1.5rem;
+}
+.print-toolbar {
+    max-width: 960px;
+    margin: 0 auto 1rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+}
+.print-btn {
+    border: 1px solid #b9c7da;
+    background: #fff;
+    color: #152238;
+    text-decoration: none;
+    padding: .55rem .95rem;
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.print-btn-primary {
+    background: #102131;
+    border-color: #102131;
+    color: #fff;
+}
+.print-sheet {
+    max-width: 960px;
+    margin: 0 auto;
+    background: #fff;
+    border: 1px solid #d5dfec;
+    border-radius: 12px;
+    padding: 2rem;
+}
+.print-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    border-bottom: 2px solid #152238;
+    padding-bottom: 1rem;
+    margin-bottom: 1.25rem;
+    flex-wrap: wrap;
+}
+.print-brand {
+    font-size: .75rem;
+    font-weight: 800;
+    letter-spacing: .12em;
+    color: #0e6f84;
+}
+.print-header h1 { margin: .35rem 0 .2rem; font-size: 1.7rem; }
+.print-header p { margin: 0; color: #475a74; }
+.print-meta { font-size: .85rem; color: #364963; text-align: right; }
+.print-disclaimer {
+    background: #fff8e6;
+    border: 1px solid #e2c275;
+    border-radius: 8px;
+    padding: .75rem 1rem;
+    margin-bottom: 1.4rem;
+    font-size: .86rem;
+    color: #5c4308;
+}
+.print-section { margin-bottom: 1.6rem; }
+.print-section h2 { font-size: 1.1rem; margin: 0 0 .75rem; color: #102131; }
+.print-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .75rem;
+}
+.print-grid > div {
+    border: 1px solid #d5dfec;
+    border-radius: 8px;
+    padding: .65rem .8rem;
+}
+.print-grid span { display: block; font-size: .75rem; color: #5b6e87; }
+.print-grid strong { font-size: .98rem; color: #102131; }
+.print-table { width: 100%; border-collapse: collapse; font-size: .84rem; }
+.print-table th, .print-table td {
+    border: 1px solid #d5dfec;
+    padding: .5rem .6rem;
+    text-align: left;
+    vertical-align: top;
+}
+.print-table th { background: #f2f6fb; font-weight: 700; }
+
+@media print {
+    .no-print { display: none !important; }
+    .print-body { background: #fff; padding: 0; }
+    .print-sheet { border: 0; border-radius: 0; padding: 0; max-width: none; }
+}

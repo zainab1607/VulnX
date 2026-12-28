@@ -78,6 +78,32 @@ h1 { margin: .75rem 0; font-weight: 700; }
     color: #c0dce9;
     font-size: .85rem;
 }
+.form-notice-error {
+    background: #3a1f2b;
+    border-color: #7c384b;
+    color: #ffcbd2;
+}
+.form-notice-success {
+    background: #1c362e;
+    border-color: #2f6c58;
+    color: #c3f0dc;
+}
+.form-notice-warning {
+    background: #3a301e;
+    border-color: #7a6030;
+    color: #f6e0b3;
+}
+.nav-logout-form { margin: 0; }
+.nav-logout-button {
+    border: 1px solid #34445d;
+    border-radius: 8px;
+    padding: .3rem .65rem;
+    background: #1c2940;
+    color: #e8eef7;
+    font-size: .85rem;
+    font-weight: 600;
+}
+.nav-logout-button:hover { border-color: var(--accent); color: var(--accent); }
 .auth-field { margin-bottom: 1.1rem; }
 .auth-field label { display: block; margin-bottom: .45rem; font-weight: 600; }
 .input-wrap { position: relative; }

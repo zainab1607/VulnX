@@ -1,0 +1,238 @@
+{% extends "base.html" %}
+{% block title %}Assessment #{{ assessment.id }} · VulnX{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/records.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/assets.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/assessments.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/findings.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/risk.css') }}">
+{% endblock %}
+{% block shell %}
+<div class="dashboard-shell">
+    {% include "partials/workspace_sidebar.html" %}
+    <div class="dash-main">
+        <header class="dash-topbar">
+            <button class="menu-toggle" type="button" aria-controls="dashboard-sidebar" aria-expanded="false">☰ <span class="visually-hidden">Toggle navigation</span></button>
+            <span class="records-breadcrumb">
+                <a href="{{ url_for('home') }}">Dashboard</a> /
+                <a href="{{ url_for('assessments.assessments_page') }}">Assessments</a> /
+                #{{ assessment.id }}
+            </span>
+        </header>
+        <main class="dash-content assets-content">
+            <div class="dash-heading">
+                <div>
+                    <span class="eyebrow">ASSESSMENT REPORT</span>
+                    <h1>Assessment #{{ assessment.id }} · {{ assessment.asset_name }}</h1>
+                    <p>Target <span class="target-code">{{ assessment.target }}</span> · {{ assessment.scan_profile_label }}</p>
+                </div>
+                <div class="record-actions">
+                    <span class="scan-status-pill scan-status-{{ assessment.status|lower }}">{{ assessment.status }}</span>
+                    <a class="record-button" href="{{ url_for('reports.export_assessment_csv', assessment_id=assessment.id) }}">CSV</a>
+                    <a class="record-button" href="{{ url_for('reports.export_assessment_json', assessment_id=assessment.id) }}">JSON</a>
+                    <a class="record-button" href="{{ url_for('reports.assessment_printable_report', assessment_id=assessment.id) }}" target="_blank" rel="noopener">Print Report</a>
+                    {% if peer_assessments %}
+                    <a class="record-primary" href="{{ url_for('history.compare_page', asset_id=assessment.asset_id, baseline_id=peer_assessments[0].id, current_id=assessment.id) }}">Compare Scans</a>
+                    {% endif %}
+                    <a class="record-button" href="{{ url_for('history.history_page') }}">History</a>
+                </div>
+            </div>
+
+            {% if assessment.error_message %}
+            <div class="records-feedback is-error" role="alert">
+                <strong>Assessment Error:</strong> {{ assessment.error_message }}
+            </div>
+            {% endif %}
+
+            <section class="dash-panel" aria-label="Assessment metadata">
+                <dl class="assessment-meta-grid">
+                    <div><dt>Asset</dt><dd>{{ assessment.asset_name }}</dd></div>
+                    <div><dt>Target</dt><dd class="target-code">{{ assessment.target }}</dd></div>
+                    <div><dt>Environment</dt><dd>{{ assessment.asset_environment or "N/A" }}</dd></div>
+                    <div><dt>Assessment Owner</dt><dd>{{ assessment.owner }}</dd></div>
+                    <div><dt>Started</dt><dd>{{ assessment.started_at }}</dd></div>
+                    <div><dt>Completed</dt><dd>{{ assessment.completed_at or "In progress" }}</dd></div>
+                    <div><dt>Duration</dt><dd>{% if assessment.duration_seconds is not none %}{{ assessment.duration_seconds }}s{% else %}—{% endif %}</dd></div>
+                    <div><dt>Discovered Ports</dt><dd>{{ assessment.open_ports }} open / {{ assessment.total_ports }} recorded</dd></div>
+                </dl>
+            </section>
+
+            {% if risk %}
+            <section class="dash-panel table-panel" aria-labelledby="detail-risk-title">
+                <div class="panel-heading">
+                    <div>
+                        <h2 id="detail-risk-title">Risk Classification Summary</h2>
+                        <p>CVSS-based risk posture calculated from this assessment's stored findings.</p>
+                    </div>
+                    <span class="risk-pill risk-pill-{{ risk.risk_level|lower }}">{{ risk.risk_level }}</span>
+                </div>
+                <dl class="assessment-meta-grid" style="margin-top: 1rem;">
+                    <div><dt>Risk Score</dt><dd>{{ "%.1f / 100"|format(risk.risk_score) if risk.risk_score is not none else "Unscored" }}</dd></div>
+                    <div><dt>Peak CVSS</dt><dd>{{ "%.1f"|format(risk.max_cvss) if risk.max_cvss is not none else "Not scored" }}</dd></div>
+                    <div><dt>Critical / High</dt><dd>{{ risk.severity_counts.Critical }} Critical · {{ risk.severity_counts.High }} High</dd></div>
+                    <div><dt>Medium / Low / Other</dt><dd>{{ risk.severity_counts.Medium }} Med · {{ risk.severity_counts.Low }} Low · {{ risk.severity_counts.Informational + risk.severity_counts.Unscored }} Info/Unscored</dd></div>
+                </dl>
+            </section>
+            {% endif %}
+
+            <section class="dash-panel table-panel" aria-labelledby="detail-ports-title">
+                <div class="panel-heading">
+                    <div>
+                        <h2 id="detail-ports-title">Discovered Ports &amp; Services</h2>
+                        <p>TCP port state, service identification, and detected version banners.</p>
+                    </div>
+                </div>
+                <div class="records-table-wrap">
+                    <table class="records-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Port</th>
+                                <th scope="col">Protocol</th>
+                                <th scope="col">State</th>
+                                <th scope="col">Service</th>
+                                <th scope="col">Version</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for port in assessment.ports %}
+                            <tr>
+                                <td data-label="Port" class="target-code">{{ port.port_number }}</td>
+                                <td data-label="Protocol">{{ port.protocol|upper }}</td>
+                                <td data-label="State"><span class="port-state-pill port-state-{{ port.state|lower }}">{{ port.state }}</span></td>
+                                <td data-label="Service">{{ port.service }}</td>
+                                <td data-label="Version">{{ port.full_version }}</td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="5" class="records-state">No ports were reported for this assessment.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="dash-panel table-panel" aria-labelledby="detail-findings-title">
+                <div class="panel-heading">
+                    <div>
+                        <h2 id="detail-findings-title">Potential Vulnerabilities ({{ assessment.findings|length }})</h2>
+                        <p>Version and service-based CVE candidates mapped from discovered open ports.</p>
+                    </div>
+                    <div class="record-actions">
+                        {% if assessment.status == 'Completed' %}
+                        <button type="button" class="record-button" id="refresh-cve-btn" data-assessment-id="{{ assessment.id }}">Refresh CVE Mapping</button>
+                        {% endif %}
+                        <a class="record-primary" href="{{ url_for('findings.findings_page') }}">All Findings</a>
+                    </div>
+                </div>
+                <div class="potential-banner" role="note">
+                    <strong>Potential Vulnerabilities Only:</strong> Findings below are matched from service names and version banners. A banner match alone does not prove a host is vulnerable — verify OS vendor patches and configuration manually.
+                </div>
+                <div id="detail-cve-feedback" class="records-feedback" role="status" hidden></div>
+                <div class="records-table-wrap">
+                    <table class="records-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">CVE ID</th>
+                                <th scope="col">Service / Version</th>
+                                <th scope="col">CVSS</th>
+                                <th scope="col">Severity</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Remediation</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for finding in assessment.findings %}
+                            <tr>
+                                <td data-label="CVE" class="target-code">{{ finding.cve_id }}</td>
+                                <td data-label="Service">{{ finding.affected_service }} (Port {{ finding.port_number or "—" }})<br><small class="muted-text">{{ finding.affected_version }}</small></td>
+                                <td data-label="CVSS">{{ "%.1f"|format(finding.cvss_score) if finding.cvss_score is not none else "N/A" }}</td>
+                                <td data-label="Severity"><span class="severity-pill severity-{{ finding.severity|lower }}">{{ finding.severity }}</span></td>
+                                <td data-label="Status"><span class="status-pill">{{ finding.status }}</span></td>
+                                <td data-label="Remediation">{{ finding.remediation }}</td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="6" class="records-state">No potential vulnerabilities mapped for this assessment.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="dash-panel table-panel" aria-labelledby="detail-recommendations-title">
+                <div class="panel-heading">
+                    <div>
+                        <h2 id="detail-recommendations-title">Security Recommendations ({{ recommendations|length if recommendations else 0 }})</h2>
+                        <p>Prioritized remediation steps derived from this assessment's findings.</p>
+                    </div>
+                    <a class="record-button" href="{{ url_for('risk.risk_overview_page') }}">Risk Overview</a>
+                </div>
+                <div class="records-table-wrap">
+                    <table class="records-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Finding &amp; CVE</th>
+                                <th scope="col">Risk Level</th>
+                                <th scope="col">Priority</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Recommended Remediation</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for rec in recommendations or [] %}
+                            <tr>
+                                <td data-label="Finding">{{ rec.title }}<br><small class="muted-text">{{ rec.cve_id or "No CVE" }} · {{ rec.affected_service }}</small></td>
+                                <td data-label="Risk"><span class="risk-pill risk-pill-{{ rec.risk_level|lower }}">{{ rec.risk_level }}</span></td>
+                                <td data-label="Priority"><span class="priority-pill">{{ rec.priority }}</span></td>
+                                <td data-label="Status"><span class="status-pill">{{ rec.status }}</span></td>
+                                <td data-label="Remediation">{{ rec.remediation }}</td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="5" class="records-state">No security recommendations required for this assessment.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+<script>
+const shell = document.querySelector('.dashboard-shell');
+const menu = document.querySelector('.menu-toggle');
+if (shell && menu) {
+    menu.addEventListener('click', () => {
+        menu.setAttribute('aria-expanded', String(shell.classList.toggle('nav-open')));
+    });
+}
+const refreshBtn = document.getElementById('refresh-cve-btn');
+if (refreshBtn) {
+    refreshBtn.addEventListener('click', async () => {
+        const box = document.getElementById('detail-cve-feedback');
+        const token = document.querySelector('meta[name="csrf-token"]')?.content || '';
+        refreshBtn.disabled = true;
+        refreshBtn.textContent = 'Mapping CVEs...';
+        try {
+            const resp = await fetch('/api/assessments/' + refreshBtn.dataset.assessmentId + '/analyze', {
+                method: 'POST',
+                headers: { 'X-CSRFToken': token }
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok) throw new Error(data.error || 'CVE mapping failed.');
+            window.location.reload();
+        } catch (err) {
+            box.textContent = err.message;
+            box.className = 'records-feedback is-error';
+            box.hidden = false;
+            refreshBtn.disabled = false;
+            refreshBtn.textContent = 'Refresh CVE Mapping';
+        }
+    });
+}
+</script>
+{% endblock %}
