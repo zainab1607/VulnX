@@ -112,6 +112,7 @@ def api_update_finding_status(finding_id):
 @login_required
 def api_analyze_assessment(assessment_id):
     assessment = get_assessment(assessment_id)
+    nvd_warnings = []
     try:
         findings = analyze_assessment_vulnerabilities(
             assessment=assessment,
@@ -121,6 +122,7 @@ def api_analyze_assessment(assessment_id):
             nvd_timeout=current_app.config.get("NVD_TIMEOUT", 6),
             nvd_api_key=current_app.config.get("NVD_API_KEY", ""),
             replace_existing=True,
+            warnings_out=nvd_warnings,
         )
     except FindingRequestError as exc:
         return jsonify({"error": str(exc)}), exc.status_code
@@ -129,6 +131,7 @@ def api_analyze_assessment(assessment_id):
         {
             "findings": [serialize_finding(item, user=current_user) for item in findings],
             "count": len(findings),
+            "nvd_warnings": nvd_warnings,
             "stats": get_finding_stats(current_user),
         }
     )

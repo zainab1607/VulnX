@@ -27,6 +27,8 @@ class Config:
         "yes",
     )
     CSRF_ENABLED = True
+    LOGIN_RATE_LIMIT_MAX_ATTEMPTS = _get_int_env("LOGIN_RATE_LIMIT_MAX_ATTEMPTS", 5)
+    LOGIN_RATE_LIMIT_WINDOW_SECONDS = _get_int_env("LOGIN_RATE_LIMIT_WINDOW_SECONDS", 300)
 
     # Environment-based Nmap configuration.
     NMAP_PATH = os.environ.get("NMAP_PATH", r"D:\Tools\Nmap\nmap.exe")

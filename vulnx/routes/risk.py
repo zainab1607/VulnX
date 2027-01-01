@@ -58,8 +58,10 @@ def api_risk_recommendations():
         except ValueError:
             return jsonify({"error": "Invalid asset_id filter."}), 400
 
+    overview = build_risk_overview(current_user)
     items = generate_recommendations(
         user=current_user,
+        findings=overview["findings"],
         risk_level=request.args.get("risk_level", ""),
         priority=request.args.get("priority", ""),
         status=request.args.get("status", ""),

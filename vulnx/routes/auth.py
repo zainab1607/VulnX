@@ -8,7 +8,13 @@ from sqlalchemy.exc import IntegrityError
 
 from ..extensions import db
 from ..models import Activity, User
-from ..security import is_safe_redirect_url
+from ..security import (
+    clear_failed_logins,
+    is_login_rate_limited,
+    is_safe_redirect_url,
+    record_failed_login,
+    rotate_csrf_token,
+)
 
 auth_bp = Blueprint("auth", __name__)
 
@@ -88,6 +94,18 @@ def login():
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
         form_data = {"email": email}
+        client_ip = request.remote_addr or "unknown"
+
+        if is_login_rate_limited(client_ip, email):
+            return (
+                render_template(
+                    "auth/login.html",
+                    error="Too many failed sign-in attempts. Please wait a few minutes and try again.",
+                    form_data=form_data,
+                    next_url=next_url,
+                ),
+                429,
+            )
 
         if not email or not password:
             return (
@@ -102,6 +120,7 @@ def login():
 
         user = User.query.filter_by(email=email).first()
         if user is None or not user.check_password(password):
+            record_failed_login(client_ip, email)
             return (
                 render_template(
                     "auth/login.html",
@@ -112,7 +131,9 @@ def login():
                 401,
             )
 
+        clear_failed_logins(client_ip, email)
         login_user(user)
+        rotate_csrf_token()
         _log_auth_activity(user.id, "User Login", f"{user.full_name} signed in.")
         db.session.commit()
 

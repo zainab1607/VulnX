@@ -238,9 +238,12 @@ form.addEventListener('submit', async (event) => {
         if (!response.ok) {
             throw new Error(data.error || 'Assessment failed.');
         }
+        const warningNote = (data.nvd_warnings && data.nvd_warnings.length)
+            ? ' Note: NVD live lookup warning (' + data.nvd_warnings[0] + '); offline catalog fallback used.'
+            : '';
         showFeedback(
             'Assessment #' + data.assessment.id + ' completed: ' +
-            data.assessment.open_ports + ' open port(s) discovered.'
+            data.assessment.open_ports + ' open port(s) discovered.' + warningNote
         );
     } catch (error) {
         showFeedback(error.message, 'error');

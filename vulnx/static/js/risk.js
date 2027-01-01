@@ -265,7 +265,15 @@ function renderAssessmentTable() {
 function openRecommendationModal(rec) {
     document.getElementById('rec-dialog-title').textContent = rec.title;
     document.getElementById('rec-cve').textContent = rec.cve_id || 'N/A';
-    document.getElementById('rec-cvss').textContent = formatCvss(rec.cvss_score);
+    const cvssLabel =
+        rec.cvss_score !== null && rec.cvss_score !== undefined
+            ? Number(rec.cvss_score).toFixed(1) +
+              (rec.cvss_version ? ' (' + rec.cvss_version + ')' : '')
+            : 'Not scored';
+    document.getElementById('rec-cvss').textContent = cvssLabel;
+    document.getElementById('rec-vector').textContent = rec.cvss_vector || 'Not available';
+    document.getElementById('rec-classification').textContent =
+        (rec.verification_status || 'Potential') + ' Vulnerability';
     document.getElementById('rec-risk-level').textContent = rec.risk_level;
     document.getElementById('rec-priority').textContent = rec.priority;
     document.getElementById('rec-asset').textContent =

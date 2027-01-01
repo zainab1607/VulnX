@@ -258,3 +258,112 @@ def test_all_primary_workspace_pages_and_report_css_render_cleanly(auth_client):
     css_resp = auth_client.get("/static/css/reports.css")
     assert css_resp.status_code == 200
     assert css_resp.mimetype == "text/css"
+
+
+def test_reports_preserve_open_ports_and_sanitize_csv_formulas(
+    auth_client, monkeypatch
+):
+    """Phase 5: Assessment CSV keeps unmapped open ports, workspace reports include open ports, and leading '-' is escaped."""
+    csrf = fetch_csrf_token(auth_client, "/assets")
+    headers = {"X-CSRFToken": csrf}
+    asset_resp = auth_client.post(
+        "/api/assets",
+        headers=headers,
+        json={
+            "name": "-1+cmd|'/C calc'!A0",
+            "target": "127.0.0.1",
+            "asset_type": "Server",
+            "environment": "Lab",
+            "description": "=HYPERLINK(\"http://evil\")",
+            "is_authorized": True,
+        },
+    )
+    assert asset_resp.status_code == 201
+    asset_id = asset_resp.get_json()["asset"]["id"]
+
+    monkeypatch.setattr(
+        assessment_service,
+        "execute_tcp_service_scan",
+        lambda **kwargs: [
+            {
+                "port_number": 22,
+                "protocol": "tcp",
+                "state": "open",
+                "service": "ssh",
+                "product": "OpenSSH",
+                "version": "8.9p1",
+                "extra_info": "",
+            },
+            {
+                "port_number": 135,
+                "protocol": "tcp",
+                "state": "open",
+                "service": "msrpc",
+                "product": "Microsoft Windows RPC",
+                "version": "",
+                "extra_info": "",
+            },
+            {
+                "port_number": 5000,
+                "protocol": "tcp",
+                "state": "open",
+                "service": "http",
+                "product": "CustomInternalService",
+                "version": "1.0",
+                "extra_info": "",
+            },
+        ],
+    )
+
+    scan_resp = auth_client.post(
+        "/api/assessments",
+        headers=headers,
+        json={"asset_id": asset_id, "scan_profile": "quick"},
+    )
+    assert scan_resp.status_code == 201
+    assessment_id = scan_resp.get_json()["assessment"]["id"]
+
+    # 1. Assessment CSV contains CVE rows AND unmapped open ports 135 & 5000, with formula prefix neutralized
+    csv_resp = auth_client.get(f"/reports/assessment/{assessment_id}/export.csv")
+    assert csv_resp.status_code == 200
+    rows = list(csv.reader(io.StringIO(csv_resp.get_data(as_text=True))))
+    header = rows[0]
+    assert "CVSS Version" in header
+    assert "CVSS Vector" in header
+    assert "Classification" in header
+
+    port_idx = header.index("Port")
+    asset_idx = header.index("Asset Name")
+    cve_idx = header.index("CVE ID")
+    exported_ports = {row[port_idx] for row in rows[1:]}
+    assert "22" in exported_ports
+    assert "135" in exported_ports
+    assert "5000" in exported_ports
+    assert any(row[cve_idx] == "CVE-2024-6387" for row in rows[1:])
+    assert all(row[asset_idx].startswith("'-1+cmd") for row in rows[1:])
+
+    # 2. Workspace JSON, CSV, and Printable reports include open port inventory
+    ws_json = json.loads(
+        auth_client.get("/reports/workspace/export.json").get_data(as_text=True)
+    )
+    ws_ports = {p["port_number"] for p in ws_json["open_ports"]}
+    assert ws_ports == {22, 135, 5000}
+
+    ws_csv_rows = list(
+        csv.reader(
+            io.StringIO(
+                auth_client.get("/reports/workspace/export.csv").get_data(as_text=True)
+            )
+        )
+    )
+    ws_port_idx = ws_csv_rows[0].index("Port")
+    ws_asset_idx = ws_csv_rows[0].index("Asset Name")
+    ws_csv_ports = {row[ws_port_idx] for row in ws_csv_rows[1:]}
+    assert {"22", "135", "5000"}.issubset(ws_csv_ports)
+    assert all(row[ws_asset_idx].startswith("'-1+cmd") for row in ws_csv_rows[1:])
+
+    ws_print = auth_client.get("/reports/workspace/print")
+    assert ws_print.status_code == 200
+    assert b"Discovered Open Ports Inventory" in ws_print.data
+    assert b"135" in ws_print.data
+    assert b"5000" in ws_print.data

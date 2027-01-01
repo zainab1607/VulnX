@@ -331,6 +331,7 @@ def run_assessment(
     )
     db.session.commit()
 
+    nvd_warnings = []
     completed = get_assessment(assessment.id)
     analyze_assessment_vulnerabilities(
         completed,
@@ -340,5 +341,8 @@ def run_assessment(
         nvd_timeout=nvd_timeout,
         nvd_api_key=nvd_api_key,
         http_opener=http_opener,
+        warnings_out=nvd_warnings,
     )
-    return get_assessment(assessment.id)
+    final_assessment = get_assessment(assessment.id)
+    final_assessment._nvd_warnings = nvd_warnings
+    return final_assessment

@@ -167,4 +167,13 @@ def api_start_assessment():
             502,
         )
 
-    return jsonify({"assessment": serialized, "stats": stats}), 201
+    return (
+        jsonify(
+            {
+                "assessment": serialized,
+                "stats": stats,
+                "nvd_warnings": getattr(assessment, "_nvd_warnings", []),
+            }
+        ),
+        201,
+    )

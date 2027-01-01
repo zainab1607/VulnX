@@ -145,10 +145,10 @@
                         <tbody>
                             {% for finding in assessment.findings %}
                             <tr>
-                                <td data-label="CVE" class="target-code">{{ finding.cve_id }}</td>
+                                <td data-label="CVE" class="target-code">{{ finding.cve_id }}<br><small class="muted-text">{{ finding.verification_status or "Potential" }}</small></td>
                                 <td data-label="Service">{{ finding.affected_service }} (Port {{ finding.port_number or "—" }})<br><small class="muted-text">{{ finding.affected_version }}</small></td>
-                                <td data-label="CVSS">{{ "%.1f"|format(finding.cvss_score) if finding.cvss_score is not none else "N/A" }}</td>
-                                <td data-label="Severity"><span class="severity-pill severity-{{ finding.severity|lower }}">{{ finding.severity }}</span></td>
+                                <td data-label="CVSS">{{ "%.1f"|format(finding.cvss_score) if finding.cvss_score is not none else "Unscored" }}{% if finding.cvss_version %}<br><small class="muted-text">{{ finding.cvss_version }}</small>{% endif %}</td>
+                                <td data-label="Severity"><span class="risk-pill risk-pill-{{ (finding.risk_level or finding.severity)|lower }}">{{ finding.risk_level or finding.severity }}</span></td>
                                 <td data-label="Status"><span class="status-pill">{{ finding.status }}</span></td>
                                 <td data-label="Remediation">{{ finding.remediation }}</td>
                             </tr>
@@ -235,6 +235,13 @@ if (refreshBtn) {
             });
             const data = await resp.json().catch(() => ({}));
             if (!resp.ok) throw new Error(data.error || 'CVE mapping failed.');
+            if (data.nvd_warnings && data.nvd_warnings.length) {
+                box.textContent = 'CVE mapping updated with NVD warning: ' + data.nvd_warnings[0] + ' (offline fallback used). Reloading...';
+                box.className = 'records-feedback is-success';
+                box.hidden = false;
+                setTimeout(() => window.location.reload(), 1200);
+                return;
+            }
             window.location.reload();
         } catch (err) {
             box.textContent = err.message;

@@ -69,6 +69,8 @@
 .severity-high { background: #4a2d1e; color: #ffc8a8; }
 .severity-medium { background: #453a1e; color: #f7df9d; }
 .severity-low { background: #1f3b49; color: #9de5f5; }
+.severity-informational { background: #2f2c4f; color: #cbc2ff; }
+.severity-unscored { background: #253042; color: #b7c5d9; }
 .record-view-body { display: grid; gap: 1rem; }
 .record-detail-list {
     display: grid;

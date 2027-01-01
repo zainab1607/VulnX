@@ -219,10 +219,12 @@ def get_dashboard(authenticated=True, user=None):
         for f in latest_finding_rows
     ]
 
-    # Recent Workspace Records & Activity
+    # Recent Workspace Records & Activity (scoped to user ownership; admin sees all)
+    record_query = Record.query.options(joinedload(Record.user))
+    if not is_admin:
+        record_query = record_query.filter(Record.user_id == user.id)
     recent_records = (
-        Record.query.options(joinedload(Record.user))
-        .order_by(Record.created_at.desc(), Record.id.desc())
+        record_query.order_by(Record.created_at.desc(), Record.id.desc())
         .limit(5)
         .all()
     )
@@ -271,7 +273,7 @@ def get_dashboard(authenticated=True, user=None):
                 "category": record.category,
                 "severity": record.severity,
                 "owner": record.user.full_name if record.user else "Unknown",
-                "status": "Completed" if record.status == "Resolved" else record.status,
+                "status": record.status,
                 "created": display_time(record.created_at),
             }
             for record in recent_records

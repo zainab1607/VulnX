@@ -206,3 +206,63 @@ def test_nmap_and_timeout_config_read_from_environment(monkeypatch):
         monkeypatch.delenv("NMAP_PATH", raising=False)
         monkeypatch.delenv("SCAN_TIMEOUT", raising=False)
         importlib.reload(config_module)
+
+
+def test_login_rate_limiting_blocks_repeated_failures_with_429(client, create_user):
+    create_user(email="brute@vulnx.local", password="CorrectPassword123!")
+    token = fetch_csrf_token(client, "/login")
+
+    for _ in range(5):
+        resp = client.post(
+            "/login",
+            data={
+                "csrf_token": token,
+                "email": "brute@vulnx.local",
+                "password": "WrongPassword!",
+            },
+        )
+        assert resp.status_code == 401
+
+    locked = client.post(
+        "/login",
+        data={
+            "csrf_token": token,
+            "email": "brute@vulnx.local",
+            "password": "CorrectPassword123!",
+        },
+    )
+    assert locked.status_code == 429
+    assert b"Too many failed sign-in attempts" in locked.data
+
+
+def test_csrf_token_rotates_after_successful_login(client, create_user):
+    create_user(email="rotate@vulnx.local", password="CorrectPassword123!")
+    pre_login_token = fetch_csrf_token(client, "/login")
+
+    login_resp = client.post(
+        "/login",
+        data={
+            "csrf_token": pre_login_token,
+            "email": "rotate@vulnx.local",
+            "password": "CorrectPassword123!",
+        },
+        follow_redirects=False,
+    )
+    assert login_resp.status_code == 302
+
+    post_login_token = fetch_csrf_token(client, "/records")
+    assert post_login_token != pre_login_token
+
+    # Old pre-login token must now be rejected
+    stale_post = client.post(
+        "/api/records",
+        headers={"X-CSRFToken": pre_login_token},
+        json={
+            "title": "Stale CSRF",
+            "description": "Must fail",
+            "category": "Network",
+            "severity": "Low",
+            "status": "Open",
+        },
+    )
+    assert stale_post.status_code == 400

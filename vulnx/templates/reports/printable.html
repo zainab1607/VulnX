@@ -79,9 +79,9 @@
                 <tbody>
                     {% for rec in report.recommendations %}
                     <tr>
-                        <td>{{ rec.cve_id or "N/A" }}</td>
+                        <td>{{ rec.cve_id or "N/A" }}<br><small>{{ rec.verification_status or "Potential" }}</small></td>
                         <td>{{ rec.affected_service }} {% if rec.port_number %}(:{{ rec.port_number }}){% endif %}</td>
-                        <td>{{ "%.1f"|format(rec.cvss_score) if rec.cvss_score is not none else "Not scored" }}</td>
+                        <td>{{ "%.1f"|format(rec.cvss_score) if rec.cvss_score is not none else "Not scored" }}{% if rec.cvss_version %}<br><small>{{ rec.cvss_version }}</small>{% endif %}</td>
                         <td>{{ rec.risk_level }}</td>
                         <td>{{ rec.priority }}</td>
                         <td>{{ rec.status }}</td>
@@ -133,23 +133,47 @@
         </section>
 
         <section class="print-section">
-            <h2>3. Prioritized Security Recommendations</h2>
+            <h2>3. Discovered Open Ports Inventory</h2>
             <table class="print-table">
                 <thead>
-                    <tr><th>Asset</th><th>CVE ID</th><th>Risk</th><th>Priority</th><th>Status</th><th>Remediation</th></tr>
+                    <tr><th>Asset</th><th>Target</th><th>Port</th><th>Protocol</th><th>Service</th><th>Detected Version</th></tr>
+                </thead>
+                <tbody>
+                    {% for port in report.open_ports or [] %}
+                    <tr>
+                        <td>{{ port.asset_name }}</td>
+                        <td>{{ port.asset_target }}</td>
+                        <td>{{ port.port_number }}</td>
+                        <td>{{ port.protocol|upper }}</td>
+                        <td>{{ port.service }}</td>
+                        <td>{{ port.full_version }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="6">No open ports recorded in latest completed assessments.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        <section class="print-section">
+            <h2>4. Prioritized Security Recommendations</h2>
+            <table class="print-table">
+                <thead>
+                    <tr><th>Asset</th><th>CVE ID</th><th>CVSS</th><th>Risk</th><th>Priority</th><th>Status</th><th>Remediation</th></tr>
                 </thead>
                 <tbody>
                     {% for rec in report.recommendations %}
                     <tr>
                         <td>{{ rec.asset_name }}</td>
-                        <td>{{ rec.cve_id or "N/A" }}</td>
+                        <td>{{ rec.cve_id or "N/A" }}<br><small>{{ rec.verification_status or "Potential" }}</small></td>
+                        <td>{{ "%.1f"|format(rec.cvss_score) if rec.cvss_score is not none else "Not scored" }}{% if rec.cvss_version %}<br><small>{{ rec.cvss_version }}</small>{% endif %}</td>
                         <td>{{ rec.risk_level }}</td>
                         <td>{{ rec.priority }}</td>
                         <td>{{ rec.status }}</td>
                         <td>{{ rec.remediation }}</td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="6">No recommendations generated yet.</td></tr>
+                    <tr><td colspan="7">No recommendations generated yet.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>

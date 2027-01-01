@@ -45,6 +45,7 @@ def api_list_records():
         category=request.args.get("category", ""),
         severity=request.args.get("severity", ""),
         status=request.args.get("status", ""),
+        user=current_user,
     )
     return jsonify(
         {
@@ -62,6 +63,8 @@ def api_get_record(record_id):
     record = get_record(record_id)
     if record is None:
         return jsonify({"error": "Record not found."}), 404
+    if not can_modify_record(current_user, record):
+        return jsonify({"error": "You do not have permission to view this record."}), 403
     return jsonify({"record": serialize_record(record, current_user)})
 
 

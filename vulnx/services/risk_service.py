@@ -174,22 +174,61 @@ def _scoped_findings(user):
     return query.all()
 
 
+def _latest_completed_assessments_by_asset(assessments):
+    """Map each asset_id to its most recent Completed assessment."""
+    latest = {}
+    for assessment in assessments:
+        if assessment.status == "Completed" and assessment.asset_id not in latest:
+            latest[assessment.asset_id] = assessment
+    return latest
+
+
+def _deduplicate_findings(findings):
+    """Deduplicate findings by (asset_id, cve_id, port_number, affected_service)."""
+    seen = set()
+    unique = []
+    for finding in findings:
+        key = (
+            finding.asset_id,
+            finding.cve_id,
+            finding.port_number,
+            finding.affected_service,
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(finding)
+    return unique
+
+
 def build_risk_overview(user):
-    """Build complete risk dashboard data directly from stored SQLite records."""
+    """Build complete risk dashboard data using each asset's latest completed scan.
+
+    Using the latest completed assessment per asset prevents repeated historical
+    scans of the same host from artificially inflating asset risk scores or
+    duplicating active findings.
+    """
     assets = _scoped_assets(user)
     assessments = _scoped_assessments(user)
-    findings = _scoped_findings(user)
 
-    overall = compute_risk_metrics(findings)
+    latest_by_asset = _latest_completed_assessments_by_asset(assessments)
+    findings_by_asset = {}
+    current_findings = []
+    for asset in assets:
+        latest_scan = latest_by_asset.get(asset.id)
+        if latest_scan is not None:
+            asset_findings = _deduplicate_findings(list(latest_scan.findings))
+        else:
+            asset_findings = []
+        findings_by_asset[asset.id] = asset_findings
+        current_findings.extend(asset_findings)
+
+    overall = compute_risk_metrics(current_findings)
     counts = overall["severity_counts"]
     distribution = [
         {"label": level, "count": counts[level], "color": RISK_COLORS[level]}
         for level in RISK_LEVELS
     ]
-
-    findings_by_asset = {asset.id: [] for asset in assets}
-    for finding in findings:
-        findings_by_asset.setdefault(finding.asset_id, []).append(finding)
 
     asset_risks = []
     for asset in assets:
@@ -222,7 +261,7 @@ def build_risk_overview(user):
 
     assessment_summaries = []
     for assessment in assessments:
-        metrics = compute_risk_metrics(list(assessment.findings))
+        metrics = compute_risk_metrics(_deduplicate_findings(list(assessment.findings)))
         assessment_summaries.append(
             {
                 "assessment_id": assessment.id,
@@ -258,5 +297,5 @@ def build_risk_overview(user):
         "asset_risks": asset_risks,
         "highest_risk_assets": highest_risk_assets,
         "assessment_summaries": assessment_summaries,
-        "findings": findings,
+        "findings": current_findings,
     }

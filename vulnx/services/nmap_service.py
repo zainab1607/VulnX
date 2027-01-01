@@ -9,7 +9,7 @@ from python_nmap import nmap
 SCAN_PROFILES = {
     "quick": {
         "label": "Quick Service Check (Common TCP Ports)",
-        "description": "TCP connect scan with lightweight version detection on 19 common service ports.",
+        "description": "TCP connect scan with lightweight version detection on 22 common service ports.",
         "ports": "21-25,53,80,110,135,139,143,443,445,1433,3306,3389,5000,5432,6379,8000,8080,8443",
         "arguments": "-sT -sV --version-light -T3 -Pn",
     },

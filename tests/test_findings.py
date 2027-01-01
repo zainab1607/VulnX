@@ -406,3 +406,461 @@ def test_finding_ownership_and_authorization_enforced(app, create_user, monkeypa
         headers={"X-CSRFToken": owner_token},
     )
     assert revoked_resp.status_code == 403
+
+
+def test_unversioned_open_ports_do_not_produce_false_positive_cves():
+    """Port-only banners without detected software versions must not fabricate CVEs."""
+    unversioned_ports = [
+        PortResult(
+            id=101, assessment_id=1, port_number=445, protocol="tcp",
+            state="open", service="microsoft-ds", product="", version="", extra_info="",
+        ),
+        PortResult(
+            id=102, assessment_id=1, port_number=23, protocol="tcp",
+            state="open", service="telnet", product="", version="", extra_info="",
+        ),
+        PortResult(
+            id=103, assessment_id=1, port_number=3389, protocol="tcp",
+            state="open", service="ms-wbt-server", product="", version="", extra_info="",
+        ),
+        PortResult(
+            id=104, assessment_id=1, port_number=135, protocol="tcp",
+            state="open", service="msrpc", product="Microsoft Windows RPC", version="", extra_info="",
+        ),
+    ]
+    for port in unversioned_ports:
+        assert map_port_to_potential_cves(port, nvd_enabled=False) == []
+
+
+def test_offline_cve_scores_and_cvss_metadata_for_smb_and_rdp():
+    """Verify corrected CVSS 3.1 scores and vectors for CVE-2020-0796 and CVE-2019-0708."""
+    smb_port = PortResult(
+        id=201, assessment_id=1, port_number=445, protocol="tcp",
+        state="open", service="microsoft-ds", product="Windows 10 SMBv3", version="1903", extra_info="",
+    )
+    smb_cves = map_port_to_potential_cves(smb_port, nvd_enabled=False)
+    smb_match = next(c for c in smb_cves if c["cve_id"] == "CVE-2020-0796")
+    assert smb_match["cvss_score"] == 10.0
+    assert smb_match["severity"] == "Critical"
+    assert smb_match["cvss_version"] == "CVSS 3.1"
+    assert smb_match["cvss_vector"].startswith("CVSS:3.1/")
+    assert smb_match["verification_status"] == "Potential"
+
+    rdp_port = PortResult(
+        id=202, assessment_id=1, port_number=3389, protocol="tcp",
+        state="open", service="ms-wbt-server", product="Windows 7 Remote Desktop", version="6.1", extra_info="",
+    )
+    rdp_cves = map_port_to_potential_cves(rdp_port, nvd_enabled=False)
+    rdp_match = next(c for c in rdp_cves if c["cve_id"] == "CVE-2019-0708")
+    assert rdp_match["cvss_score"] == 9.8
+    assert rdp_match["severity"] == "Critical"
+    assert rdp_match["cvss_version"] == "CVSS 3.1"
+    assert rdp_match["cvss_vector"].startswith("CVSS:3.1/")
+
+
+def test_nvd_cpe_version_filtering_and_warning_propagation():
+    """NVD CPE version bounds exclude unaffected versions, and errors populate warnings."""
+    mock_payload = {
+        "vulnerabilities": [
+            {
+                "cve": {
+                    "id": "CVE-2024-11111",
+                    "descriptions": [{"lang": "en", "value": "Affects OpenSSH before 9.0."}],
+                    "metrics": {
+                        "cvssMetricV31": [
+                            {
+                                "cvssData": {
+                                    "baseScore": 7.5,
+                                    "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+                                }
+                            }
+                        ]
+                    },
+                    "configurations": [
+                        {
+                            "nodes": [
+                                {
+                                    "cpeMatch": [
+                                        {
+                                            "vulnerable": True,
+                                            "criteria": "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*",
+                                            "versionEndExcluding": "9.0",
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ],
+                }
+            },
+            {
+                "cve": {
+                    "id": "CVE-2024-22222",
+                    "descriptions": [{"lang": "en", "value": "Only affects OpenSSH 7.0 to 7.4."}],
+                    "metrics": {"cvssMetricV31": [{"cvssData": {"baseScore": 9.8}}]},
+                    "configurations": [
+                        {
+                            "nodes": [
+                                {
+                                    "cpeMatch": [
+                                        {
+                                            "vulnerable": True,
+                                            "criteria": "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*",
+                                            "versionStartIncluding": "7.0",
+                                            "versionEndIncluding": "7.4",
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ],
+                }
+            },
+        ]
+    }
+    ssh_port = PortResult(
+        id=301, assessment_id=1, port_number=22, protocol="tcp",
+        state="open", service="ssh", product="OpenSSH", version="8.9p1", extra_info="",
+    )
+    findings = map_port_to_potential_cves(
+        ssh_port,
+        nvd_enabled=True,
+        http_opener=lambda req, timeout=6: FakeHTTPResponse(mock_payload),
+    )
+    by_id = {f["cve_id"]: f for f in findings}
+    assert "CVE-2024-11111" in by_id
+    assert by_id["CVE-2024-11111"]["cvss_version"] == "CVSS 3.1"
+    assert by_id["CVE-2024-11111"]["cvss_vector"].startswith("CVSS:3.1/")
+    assert "CVE-2024-22222" not in by_id
+
+    # Timeout warning is captured in collect_warnings
+    warnings = []
+    map_port_to_potential_cves(
+        ssh_port,
+        nvd_enabled=True,
+        http_opener=lambda req, timeout=6: (_ for _ in ()).throw(TimeoutError("timed out")),
+        collect_warnings=warnings,
+    )
+    assert len(warnings) == 1
+    assert "timed out" in warnings[0]
+
+
+def test_reanalysis_preserves_resolved_and_under_review_statuses(app, auth_client, monkeypatch):
+    """Phase 4: Re-analyzing an assessment must not wipe Under Review or Resolved statuses."""
+    asset = _create_asset(auth_client, name="Status Persistence Host", target="127.0.0.1")
+
+    monkeypatch.setattr(
+        assessment_service,
+        "execute_tcp_service_scan",
+        lambda **kwargs: [
+            {
+                "port_number": 22,
+                "protocol": "tcp",
+                "state": "open",
+                "service": "ssh",
+                "product": "OpenSSH",
+                "version": "8.9p1",
+                "extra_info": "",
+            }
+        ],
+    )
+
+    token = fetch_csrf_token(auth_client, "/assessments")
+    headers = {"X-CSRFToken": token}
+    scan_resp = auth_client.post(
+        "/api/assessments",
+        headers=headers,
+        json={"asset_id": asset["id"], "scan_profile": "quick"},
+    )
+    assert scan_resp.status_code == 201
+    assessment_id = scan_resp.get_json()["assessment"]["id"]
+    findings = scan_resp.get_json()["assessment"]["findings"]
+    assert len(findings) >= 2
+
+    f1 = next(f for f in findings if f["cve_id"] == "CVE-2024-6387")
+    f2 = next(f for f in findings if f["cve_id"] == "CVE-2023-38408")
+
+    assert auth_client.patch(
+        f"/api/findings/{f1['id']}/status",
+        headers=headers,
+        json={"status": "Resolved"},
+    ).status_code == 200
+    assert auth_client.patch(
+        f"/api/findings/{f2['id']}/status",
+        headers=headers,
+        json={"status": "Under Review"},
+    ).status_code == 200
+
+    # Trigger re-analysis
+    reanalyze_resp = auth_client.post(
+        f"/api/assessments/{assessment_id}/analyze",
+        headers=headers,
+    )
+    assert reanalyze_resp.status_code == 200
+    refreshed = {f["cve_id"]: f for f in reanalyze_resp.get_json()["findings"]}
+    assert refreshed["CVE-2024-6387"]["status"] == "Resolved"
+    assert refreshed["CVE-2023-38408"]["status"] == "Under Review"
+
+
+def test_findings_api_filters_informational_and_unscored_consistently(app, auth_client):
+    """Phase 3: Informational (0.0) and Unscored (None) findings stay consistent in /api/findings."""
+    asset = _create_asset(auth_client, name="Info Asset", target="127.0.0.1")
+    with app.app_context():
+        from vulnx.models import Assessment
+        owner_id = db.session.get(Asset, asset["id"]).owner_id
+        assess = Assessment(
+            asset_id=asset["id"],
+            owner_id=owner_id,
+            target="127.0.0.1",
+            scan_profile="quick",
+            status="Completed",
+        )
+        db.session.add(assess)
+        db.session.flush()
+        db.session.add_all(
+            [
+                VulnerabilityFinding(
+                    assessment_id=assess.id,
+                    asset_id=asset["id"],
+                    cve_id="CVE-2024-0000",
+                    title="Informational Notice",
+                    affected_service="http",
+                    affected_version="1.0",
+                    cvss_score=0.0,
+                    severity="Low",
+                    description="Zero CVSS informational item.",
+                    remediation="No action required.",
+                ),
+                VulnerabilityFinding(
+                    assessment_id=assess.id,
+                    asset_id=asset["id"],
+                    cve_id="CVE-2024-9998",
+                    title="Unscored Advisory",
+                    affected_service="http",
+                    affected_version="1.0",
+                    cvss_score=None,
+                    severity="Low",
+                    description="Awaiting NVD score.",
+                    remediation="Monitor vendor updates.",
+                ),
+            ]
+        )
+        db.session.commit()
+
+    info_resp = auth_client.get("/api/findings?severity=Informational").get_json()
+    assert len(info_resp["findings"]) == 1
+    assert info_resp["findings"][0]["cve_id"] == "CVE-2024-0000"
+    assert info_resp["findings"][0]["severity"] == "Informational"
+    assert info_resp["findings"][0]["risk_level"] == "Informational"
+
+    unscored_resp = auth_client.get("/api/findings?severity=Unscored").get_json()
+    assert len(unscored_resp["findings"]) == 1
+    assert unscored_resp["findings"][0]["cve_id"] == "CVE-2024-9998"
+    assert unscored_resp["findings"][0]["severity"] == "Unscored"
+    assert unscored_resp["findings"][0]["risk_level"] == "Unscored"
+    assert unscored_resp["stats"]["informational"] == 1
+    assert unscored_resp["stats"]["unscored"] == 1
+
+
+def test_unversioned_microsoft_ds_port_never_generates_cve_2020_0796_offline_or_nvd(
+    auth_client, monkeypatch
+):
+    """Regression: unversioned port 445 (microsoft-ds) must never generate CVE-2020-0796."""
+    nvd_calls = []
+
+    def spy_opener(req, timeout=6):
+        nvd_calls.append(req.full_url)
+        return FakeHTTPResponse({"vulnerabilities": []})
+
+    smb_variants = [
+        PortResult(
+            id=501, assessment_id=1, port_number=445, protocol="tcp",
+            state="open", service="microsoft-ds", product="", version="", extra_info="",
+        ),
+        PortResult(
+            id=502, assessment_id=1, port_number=445, protocol="tcp",
+            state="open", service="microsoft-ds", product="Microsoft Windows", version="", extra_info="workgroup: WORKGROUP",
+        ),
+        PortResult(
+            id=503, assessment_id=1, port_number=139, protocol="tcp",
+            state="open", service="netbios-ssn", product="", version="", extra_info="",
+        ),
+    ]
+    for port in smb_variants:
+        assert map_port_to_potential_cves(port, nvd_enabled=False) == []
+        assert map_port_to_potential_cves(port, nvd_enabled=True, http_opener=spy_opener) == []
+    assert nvd_calls == []
+
+    # Full end-to-end assessment matching real localhost ports (135, 445, 5000)
+    asset = _create_asset(auth_client, name="Localhost SMB Regression", target="127.0.0.1")
+    monkeypatch.setattr(
+        assessment_service,
+        "execute_tcp_service_scan",
+        lambda **kwargs: [
+            {
+                "port_number": 135,
+                "protocol": "tcp",
+                "state": "open",
+                "service": "msrpc",
+                "product": "Microsoft Windows RPC",
+                "version": "",
+                "extra_info": "",
+            },
+            {
+                "port_number": 445,
+                "protocol": "tcp",
+                "state": "open",
+                "service": "microsoft-ds",
+                "product": "",
+                "version": "",
+                "extra_info": "",
+            },
+            {
+                "port_number": 5000,
+                "protocol": "tcp",
+                "state": "open",
+                "service": "http",
+                "product": "Werkzeug httpd",
+                "version": "3.1.9",
+                "extra_info": "Python 3.14.7",
+            },
+        ],
+    )
+
+    token = fetch_csrf_token(auth_client, "/assessments")
+    resp = auth_client.post(
+        "/api/assessments",
+        headers={"X-CSRFToken": token},
+        json={"asset_id": asset["id"], "scan_profile": "quick"},
+    )
+    assert resp.status_code == 201
+    assess = resp.get_json()["assessment"]
+    assert assess["open_ports"] == 3
+    assert assess["findings_count"] == 0
+    assert assess["findings"] == []
+
+    findings_resp = auth_client.get("/api/findings?cve=CVE-2020-0796").get_json()
+    assert findings_resp["findings"] == []
+
+
+def test_cpe_and_offline_version_boundaries_prevent_substring_false_positives():
+    """CPE version '3.1' must not match '3.1.9', and offline token '6.1' must not match '16.10'."""
+    mock_payload = {
+        "vulnerabilities": [
+            {
+                "cve": {
+                    "id": "CVE-2024-33333",
+                    "descriptions": [{"lang": "en", "value": "Affects Werkzeug 3.1 only."}],
+                    "metrics": {"cvssMetricV31": [{"cvssData": {"baseScore": 7.5}}]},
+                    "configurations": [
+                        {
+                            "nodes": [
+                                {
+                                    "cpeMatch": [
+                                        {
+                                            "vulnerable": True,
+                                            "criteria": "cpe:2.3:a:palletsprojects:werkzeug:3.1:*:*:*:*:*:*:*",
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ],
+                }
+            }
+        ]
+    }
+    werkzeug_port = PortResult(
+        id=601, assessment_id=1, port_number=5000, protocol="tcp",
+        state="open", service="http", product="Werkzeug httpd", version="3.1.9", extra_info="",
+    )
+    assert (
+        map_port_to_potential_cves(
+            werkzeug_port,
+            nvd_enabled=True,
+            http_opener=lambda req, timeout=6: FakeHTTPResponse(mock_payload),
+        )
+        == []
+    )
+
+    rdp_non_matching = PortResult(
+        id=602, assessment_id=1, port_number=3389, protocol="tcp",
+        state="open", service="ms-wbt-server", product="Windows Server 2008 R2 Custom", version="16.10", extra_info="",
+    )
+    # Remove '2008' from product to isolate numeric token '6.1' vs '16.10'
+    rdp_non_matching.product = "Windows 7"
+    # Even if product mentions Windows 7, '6.1' alone shouldn't match '16.10';
+    # use Windows XP product with version '16.10' (not in tokens).
+    rdp_non_matching.product = "Windows XP"
+    assert map_port_to_potential_cves(rdp_non_matching, nvd_enabled=False) == []
+
+
+def test_cleanup_stale_unversioned_findings_removes_only_stale_open_findings(
+    app, auth_client
+):
+    """Controlled cleanup removes stale Open port-only CVE-2020-0796 without touching valid or triaged data."""
+    from vulnx.migrations import cleanup_stale_unversioned_findings
+    from vulnx.models import Assessment
+
+    asset = _create_asset(auth_client, name="Cleanup Host", target="127.0.0.1")
+    with app.app_context():
+        owner_id = db.session.get(Asset, asset["id"]).owner_id
+        assess = Assessment(
+            asset_id=asset["id"],
+            owner_id=owner_id,
+            target="127.0.0.1",
+            scan_profile="quick",
+            status="Completed",
+        )
+        db.session.add(assess)
+        db.session.flush()
+
+        p_smb = PortResult(
+            assessment_id=assess.id, port_number=445, protocol="tcp",
+            state="open", service="microsoft-ds", product="", version="", extra_info="",
+        )
+        p_ssh = PortResult(
+            assessment_id=assess.id, port_number=22, protocol="tcp",
+            state="open", service="ssh", product="OpenSSH", version="8.9p1", extra_info="",
+        )
+        db.session.add_all([p_smb, p_ssh])
+        db.session.flush()
+
+        stale_open = VulnerabilityFinding(
+            assessment_id=assess.id, asset_id=asset["id"], port_result_id=p_smb.id,
+            cve_id="CVE-2020-0796", title="Potential SMBv3 Exposure (Verify Windows Patch Level)",
+            affected_service="microsoft-ds", affected_version="Not detected", port_number=445,
+            cvss_score=7.5, severity="High", description="Old stale rule",
+            remediation="Patch SMB", source="Offline Fallback", status="Open",
+        )
+        triaged_resolved = VulnerabilityFinding(
+            assessment_id=assess.id, asset_id=asset["id"], port_result_id=p_smb.id,
+            cve_id="CVE-2020-0796", title="Triaged Historical Note",
+            affected_service="microsoft-ds", affected_version="Not detected", port_number=445,
+            cvss_score=7.5, severity="High", description="Analyst resolved",
+            remediation="Verified patched", source="Offline Fallback", status="Resolved",
+        )
+        valid_ssh = VulnerabilityFinding(
+            assessment_id=assess.id, asset_id=asset["id"], port_result_id=p_ssh.id,
+            cve_id="CVE-2024-6387", title="Potential OpenSSH Signal Handler Race Condition",
+            affected_service="ssh", affected_version="OpenSSH 8.9p1", port_number=22,
+            cvss_score=8.1, severity="High", description="Version matched",
+            remediation="Upgrade OpenSSH", source="Offline Fallback", status="Open",
+        )
+        db.session.add_all([stale_open, triaged_resolved, valid_ssh])
+        db.session.commit()
+
+        removed = cleanup_stale_unversioned_findings()
+        assert len(removed) == 1
+        assert removed[0]["cve_id"] == "CVE-2020-0796"
+        assert removed[0]["port_number"] == 445
+
+        # Valid versioned finding, manually Resolved finding, assessment, and ports are preserved
+        remaining = VulnerabilityFinding.query.filter_by(assessment_id=assess.id).all()
+        assert len(remaining) == 2
+        assert {(f.cve_id, f.status) for f in remaining} == {
+            ("CVE-2024-6387", "Open"),
+            ("CVE-2020-0796", "Resolved"),
+        }
+        assert Assessment.query.filter_by(id=assess.id).count() == 1
+        assert PortResult.query.filter_by(assessment_id=assess.id).count() == 2

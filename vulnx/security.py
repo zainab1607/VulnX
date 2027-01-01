@@ -1,13 +1,17 @@
-"""Session-based CSRF protection and safe redirect helpers."""
+"""Session-based CSRF protection, login rate limiting, and safe redirect helpers."""
 
 import hmac
 import secrets
+import time
+from collections import defaultdict, deque
 from urllib.parse import urlsplit
 
 from flask import current_app, jsonify, request, session
 
 CSRF_SESSION_KEY = "_csrf_token"
 PROTECTED_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+_failed_login_attempts = defaultdict(deque)
 
 
 def generate_csrf_token():
@@ -16,6 +20,13 @@ def generate_csrf_token():
     if not token:
         token = secrets.token_urlsafe(32)
         session[CSRF_SESSION_KEY] = token
+    return token
+
+
+def rotate_csrf_token():
+    """Generate and store a fresh CSRF token (e.g. after authentication)."""
+    token = secrets.token_urlsafe(32)
+    session[CSRF_SESSION_KEY] = token
     return token
 
 
@@ -42,6 +53,47 @@ def enforce_csrf():
     if request.path.startswith("/api/") or request.is_json:
         return jsonify({"error": message}), 400
     return message, 400
+
+
+def _prune_attempts(key, now, window_seconds):
+    bucket = _failed_login_attempts[key]
+    cutoff = now - window_seconds
+    while bucket and bucket[0] < cutoff:
+        bucket.popleft()
+    if not bucket:
+        _failed_login_attempts.pop(key, None)
+        return 0
+    return len(bucket)
+
+
+def is_login_rate_limited(client_ip, email):
+    """Return True if failed login attempts exceed the configured window limit."""
+    max_attempts = int(current_app.config.get("LOGIN_RATE_LIMIT_MAX_ATTEMPTS", 5))
+    window_seconds = int(current_app.config.get("LOGIN_RATE_LIMIT_WINDOW_SECONDS", 300))
+    now = time.monotonic()
+    ip_key = f"ip:{client_ip}"
+    acct_key = f"acct:{client_ip}:{(email or '').strip().lower()}"
+
+    acct_count = _prune_attempts(acct_key, now, window_seconds)
+    ip_count = _prune_attempts(ip_key, now, window_seconds)
+    return acct_count >= max_attempts or ip_count >= (max_attempts * 3)
+
+
+def record_failed_login(client_ip, email):
+    """Record a failed login timestamp for sliding-window rate limiting."""
+    now = time.monotonic()
+    _failed_login_attempts[f"ip:{client_ip}"].append(now)
+    _failed_login_attempts[f"acct:{client_ip}:{(email or '').strip().lower()}"].append(now)
+
+
+def clear_failed_logins(client_ip, email):
+    """Clear per-account failed attempts after a successful login."""
+    _failed_login_attempts.pop(f"acct:{client_ip}:{(email or '').strip().lower()}", None)
+
+
+def reset_login_rate_limits():
+    """Clear all tracked login attempts (primarily for isolated test runs)."""
+    _failed_login_attempts.clear()
 
 
 def is_safe_redirect_url(target):

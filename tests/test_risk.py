@@ -278,3 +278,159 @@ def test_risk_overview_enforces_asset_ownership_and_admin_visibility(app, create
     assert admin_data["summary"]["total_findings"] == 1
     assert len(admin_data["asset_risks"]) == 1
     assert len(admin_data["recommendations"]) == 1
+
+
+def test_repeated_historical_scans_do_not_inflate_asset_risk_score(app, create_user):
+    """Phase 3: Scanning the same asset repeatedly uses only the latest completed scan."""
+    user_id = create_user(full_name="Repeat Scanner", email="repeat@vulnx.local")
+    client = _login_as(app, "repeat@vulnx.local")
+
+    asset_id, assess_1 = _seed_asset_and_assessment(
+        app, user_id, "Repeat Target", "127.0.0.1"
+    )
+    _seed_finding(app, assess_1, asset_id, "CVE-2024-6387", "OpenSSH High", 8.1, "High")
+
+    baseline = client.get("/api/risk/overview").get_json()
+    baseline_score = baseline["asset_risks"][0]["risk_score"]
+    assert baseline["summary"]["active_findings"] == 1
+
+    # Add two more completed scans of the exact same asset with the same finding
+    with app.app_context():
+        for _ in range(2):
+            scan = Assessment(
+                asset_id=asset_id,
+                owner_id=user_id,
+                target="127.0.0.1",
+                scan_profile="quick",
+                status="Completed",
+            )
+            db.session.add(scan)
+            db.session.flush()
+            db.session.add(
+                VulnerabilityFinding(
+                    assessment_id=scan.id,
+                    asset_id=asset_id,
+                    cve_id="CVE-2024-6387",
+                    title="OpenSSH High",
+                    affected_service="ssh",
+                    affected_version="8.9p1",
+                    port_number=22,
+                    cvss_score=8.1,
+                    severity="High",
+                    description="Repeated scan finding.",
+                    remediation="Upgrade OpenSSH.",
+                    source="Offline Fallback",
+                    status="Open",
+                )
+            )
+        db.session.commit()
+
+    after_repeats = client.get("/api/risk/overview").get_json()
+    assert after_repeats["summary"]["active_findings"] == 1
+    assert after_repeats["asset_risks"][0]["active_findings"] == 1
+    assert after_repeats["asset_risks"][0]["risk_score"] == baseline_score
+    assert len(after_repeats["recommendations"]) == 1
+
+    # Now add a newer clean scan with 0 findings -> active risk should drop to None / 0.0
+    with app.app_context():
+        clean_scan = Assessment(
+            asset_id=asset_id,
+            owner_id=user_id,
+            target="127.0.0.1",
+            scan_profile="quick",
+            status="Completed",
+        )
+        db.session.add(clean_scan)
+        db.session.commit()
+
+    after_clean = client.get("/api/risk/overview").get_json()
+    assert after_clean["summary"]["active_findings"] == 0
+    assert after_clean["asset_risks"][0]["risk_level"] == "None"
+    assert after_clean["asset_risks"][0]["risk_score"] == 0.0
+
+
+def test_api_risk_recommendations_deduplicates_repeated_historical_scans(
+    app, create_user
+):
+    """GET /api/risk/recommendations must match build_risk_overview() and avoid historical duplicates."""
+    owner_id = create_user(full_name="Rec Owner", email="recowner@vulnx.local")
+    create_user(full_name="Rec Other", email="recother@vulnx.local")
+    client = _login_as(app, "recowner@vulnx.local")
+
+    asset_rep, assess_1 = _seed_asset_and_assessment(
+        app, owner_id, "Repeated SSH Host", "127.0.0.1"
+    )
+    _seed_finding(app, assess_1, asset_rep, "CVE-2024-6387", "OpenSSH High", 8.1, "High")
+
+    # Add 2 more completed scans of the same asset with the same CVE
+    with app.app_context():
+        for _ in range(2):
+            scan = Assessment(
+                asset_id=asset_rep,
+                owner_id=owner_id,
+                target="127.0.0.1",
+                scan_profile="quick",
+                status="Completed",
+            )
+            db.session.add(scan)
+            db.session.flush()
+            db.session.add(
+                VulnerabilityFinding(
+                    assessment_id=scan.id,
+                    asset_id=asset_rep,
+                    cve_id="CVE-2024-6387",
+                    title="OpenSSH High",
+                    affected_service="ssh",
+                    affected_version="8.9p1",
+                    port_number=22,
+                    cvss_score=8.1,
+                    severity="High",
+                    description="Repeated scan finding.",
+                    remediation="Upgrade OpenSSH.",
+                    source="Offline Fallback",
+                    status="Open",
+                )
+            )
+        db.session.commit()
+
+    # Add a second asset with a distinct Critical CVE to verify filters still work
+    asset_other, assess_other = _seed_asset_and_assessment(
+        app, owner_id, "Critical Web Host", "192.168.56.11"
+    )
+    _seed_finding(
+        app, assess_other, asset_other, "CVE-2023-38408", "OpenSSH Critical", 9.8, "Critical"
+    )
+
+    overview = client.get("/api/risk/overview").get_json()
+    all_recs = client.get("/api/risk/recommendations").get_json()
+    assert all_recs["count"] == 2
+    assert all_recs["count"] == len(overview["recommendations"])
+
+    # Filtering by repeatedly scanned asset returns exactly 1 recommendation (not 3)
+    by_asset = client.get(
+        f"/api/risk/recommendations?asset_id={asset_rep}&risk_level=High&priority=P2+-+High&status=Open"
+    ).get_json()
+    assert by_asset["count"] == 1
+    assert by_asset["recommendations"][0]["cve_id"] == "CVE-2024-6387"
+
+    # Authorization preserved: other user sees 0 recommendations
+    other_client = _login_as(app, "recother@vulnx.local")
+    assert other_client.get("/api/risk/recommendations").get_json()["count"] == 0
+
+    # After a newer clean completed scan on asset_rep, its stale finding disappears
+    with app.app_context():
+        db.session.add(
+            Assessment(
+                asset_id=asset_rep,
+                owner_id=owner_id,
+                target="127.0.0.1",
+                scan_profile="quick",
+                status="Completed",
+            )
+        )
+        db.session.commit()
+
+    after_clean = client.get(
+        f"/api/risk/recommendations?asset_id={asset_rep}"
+    ).get_json()
+    assert after_clean["count"] == 0

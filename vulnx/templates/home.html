@@ -18,7 +18,7 @@
                 <button id="refresh-dashboard-btn" class="notification-button" type="button">Refresh</button>
                 {% endif %}
                 <div class="notification-wrap">
-                    <button class="notification-button" type="button" aria-expanded="false" aria-controls="notifications">Notifications <span class="notice-count">{{ dashboard.activity[:3]|length }}</span></button>
+                    <button class="notification-button" type="button" aria-expanded="false" aria-controls="notifications">Notifications <span class="notice-count" id="notification-count">{{ dashboard.activity[:3]|length }}</span></button>
                     <div id="notifications" class="notification-panel" hidden>
                         <strong>Recent updates</strong>
                         {% for entry in dashboard.activity[:3] %}
@@ -36,7 +36,7 @@
                     <p>Monitor assets, authorized Nmap assessments, potential vulnerabilities, and overall risk posture.</p>
                 </div>
                 <div class="dash-heading-actions">
-                    <span class="sample-badge">{{ "Sample data" if dashboard.is_sample else "Live data" }}</span>
+                    <span class="sample-badge">{{ "Sign in required" if dashboard.sign_in_required else "Live data" }}</span>
                 </div>
             </div>
 
@@ -226,7 +226,7 @@
                         <thead>
                             <tr><th scope="col">Record</th><th scope="col">Category</th><th scope="col">Owner</th><th scope="col">Status</th><th scope="col">Created</th></tr>
                         </thead>
-                        <tbody>
+                        <tbody id="recent-records-body">
                             {% for record in dashboard.records %}
                             <tr data-search-row><td data-label="Record">{{ record.title }}</td><td data-label="Category">{{ record.category }}</td><td data-label="Owner">{{ record.owner }}</td><td data-label="Status"><span class="status-pill">{{ record.status }}</span></td><td data-label="Created">{{ record.created }}</td></tr>
                             {% else %}
@@ -244,7 +244,7 @@
                         <thead>
                             <tr><th scope="col">Activity</th><th scope="col">Member</th><th scope="col">Time</th><th scope="col">Type</th></tr>
                         </thead>
-                        <tbody>
+                        <tbody id="recent-activity-body">
                             {% for entry in dashboard.activity %}
                             <tr data-search-row><td data-label="Activity">{{ entry.title }}</td><td data-label="Member">{{ entry.person }}</td><td data-label="Time">{{ entry.time }}</td><td data-label="Type"><span class="status-pill">{{ entry.kind }}</span></td></tr>
                             {% else %}

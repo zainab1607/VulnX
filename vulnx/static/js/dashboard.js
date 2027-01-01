@@ -243,6 +243,177 @@ function drawAssetRiskBars() {
     });
 }
 
+function createCell(label, content) {
+    const td = document.createElement('td');
+    td.dataset.label = label;
+    if (content instanceof Node) {
+        td.append(content);
+    } else {
+        td.textContent = content ?? '';
+    }
+    return td;
+}
+
+function createEmptyRow(colSpan, text) {
+    const tr = document.createElement('tr');
+    tr.setAttribute('data-empty-row', '');
+    const td = document.createElement('td');
+    td.colSpan = colSpan;
+    td.textContent = text;
+    tr.append(td);
+    return tr;
+}
+
+function renderRecentAssessments(items) {
+    const body = document.getElementById('recent-assessments-body');
+    if (!body) return;
+    body.replaceChildren();
+    if (!items || !items.length) {
+        body.append(createEmptyRow(5, 'No assessments yet. Run an authorized scan from Assessments.'));
+        return;
+    }
+    items.forEach((scan) => {
+        const tr = document.createElement('tr');
+        tr.setAttribute('data-search-row', '');
+
+        const link = document.createElement('a');
+        link.className = 'dash-inline-link';
+        link.href = '/assessments/' + scan.id;
+        link.textContent = '#' + scan.id + ' · ' + scan.asset_name;
+
+        const statusPill = document.createElement('span');
+        statusPill.className = 'status-pill';
+        statusPill.textContent = scan.status;
+
+        tr.append(
+            createCell('Asset', link),
+            createCell('Status', statusPill),
+            createCell('Open Ports', String(scan.open_ports)),
+            createCell('Findings', String(scan.total_findings)),
+            createCell('Date', scan.started_at || '')
+        );
+        body.append(tr);
+    });
+}
+
+function renderLatestFindings(items) {
+    const body = document.getElementById('latest-findings-body');
+    if (!body) return;
+    body.replaceChildren();
+    if (!items || !items.length) {
+        body.append(createEmptyRow(5, 'No potential findings recorded yet.'));
+        return;
+    }
+    items.forEach((finding) => {
+        const tr = document.createElement('tr');
+        tr.setAttribute('data-search-row', '');
+        const riskLevel = finding.risk_level || 'Unscored';
+        tr.dataset.findingSeverity = riskLevel;
+
+        const link = document.createElement('a');
+        link.className = 'dash-inline-link';
+        link.href = '/assessments/' + finding.assessment_id;
+        link.textContent = finding.cve_id;
+
+        const cvssText = (finding.cvss_score !== null && finding.cvss_score !== undefined)
+            ? Number(finding.cvss_score).toFixed(1)
+            : 'N/A';
+
+        const sevPill = document.createElement('span');
+        sevPill.className = 'dash-sev-pill dash-sev-' + riskLevel.toLowerCase();
+        sevPill.textContent = riskLevel;
+
+        const statusPill = document.createElement('span');
+        statusPill.className = 'status-pill';
+        statusPill.textContent = finding.status;
+
+        tr.append(
+            createCell('CVE', link),
+            createCell('Asset', finding.asset_name || ''),
+            createCell('CVSS', cvssText),
+            createCell('Severity', sevPill),
+            createCell('Status', statusPill)
+        );
+        body.append(tr);
+    });
+}
+
+function renderRecentRecords(items) {
+    const body = document.getElementById('recent-records-body');
+    if (!body) return;
+    body.replaceChildren();
+    if (!items || !items.length) {
+        body.append(createEmptyRow(5, 'No records yet.'));
+        return;
+    }
+    items.forEach((record) => {
+        const tr = document.createElement('tr');
+        tr.setAttribute('data-search-row', '');
+
+        const statusPill = document.createElement('span');
+        statusPill.className = 'status-pill';
+        statusPill.textContent = record.status;
+
+        tr.append(
+            createCell('Record', record.title),
+            createCell('Category', record.category),
+            createCell('Owner', record.owner),
+            createCell('Status', statusPill),
+            createCell('Created', record.created)
+        );
+        body.append(tr);
+    });
+}
+
+function renderRecentActivity(items) {
+    const body = document.getElementById('recent-activity-body');
+    if (!body) return;
+    body.replaceChildren();
+    if (!items || !items.length) {
+        body.append(createEmptyRow(4, 'No activity yet.'));
+        return;
+    }
+    items.forEach((entry) => {
+        const tr = document.createElement('tr');
+        tr.setAttribute('data-search-row', '');
+
+        const kindPill = document.createElement('span');
+        kindPill.className = 'status-pill';
+        kindPill.textContent = entry.kind;
+
+        tr.append(
+            createCell('Activity', entry.title),
+            createCell('Member', entry.person),
+            createCell('Time', entry.time),
+            createCell('Type', kindPill)
+        );
+        body.append(tr);
+    });
+}
+
+function renderNotifications(items) {
+    const panel = document.getElementById('notifications');
+    const countEl = document.getElementById('notification-count');
+    const latest = (items || []).slice(0, 3);
+    if (countEl) countEl.textContent = String(latest.length);
+    if (!panel) return;
+    panel.replaceChildren();
+    const heading = document.createElement('strong');
+    heading.textContent = 'Recent updates';
+    panel.append(heading);
+    if (!latest.length) {
+        const p = document.createElement('p');
+        p.textContent = 'No recent activity.';
+        panel.append(p);
+        return;
+    }
+    latest.forEach((entry) => {
+        const p = document.createElement('p');
+        p.textContent = entry.title;
+        panel.append(p);
+    });
+}
+
 if (refreshBtn) {
     refreshBtn.addEventListener('click', async () => {
         refreshBtn.disabled = true;
@@ -275,6 +446,12 @@ if (refreshBtn) {
             drawTrend();
             drawSeverityDonut();
             drawAssetRiskBars();
+            renderRecentAssessments(fresh.recent_assessments);
+            renderLatestFindings(fresh.latest_findings);
+            renderRecentRecords(fresh.records);
+            renderRecentActivity(fresh.activity);
+            renderNotifications(fresh.activity);
+            applyFilters();
         } catch (err) {
             if (errorBanner) {
                 errorBanner.textContent = err.message;

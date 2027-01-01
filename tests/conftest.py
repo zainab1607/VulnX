@@ -8,6 +8,7 @@ from config import Config
 from vulnx import create_app
 from vulnx.extensions import db
 from vulnx.models import User
+from vulnx.security import reset_login_rate_limits
 
 CSRF_META_RE = re.compile(r'<meta name="csrf-token" content="([^"]+)">')
 
@@ -31,10 +32,12 @@ def fetch_csrf_token(client, path="/login"):
 
 @pytest.fixture
 def app():
+    reset_login_rate_limits()
     flask_app = create_app(TestingConfig)
     with flask_app.app_context():
         db.create_all()
     yield flask_app
+    reset_login_rate_limits()
     with flask_app.app_context():
         db.session.remove()
         db.engine.dispose()

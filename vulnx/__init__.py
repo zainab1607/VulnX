@@ -44,9 +44,30 @@ def create_app(config_class=Config):
 
     @app.cli.command("init-db")
     def init_db():
-        """Create missing database tables without dropping existing data."""
+        """Create missing tables and apply safe additive column migrations."""
+        from .migrations import apply_safe_migrations
+
         db.create_all()
-        click.echo("Database tables created successfully.")
+        added = apply_safe_migrations()
+        if added:
+            click.echo(f"Applied safe migrations: {', '.join(added)}")
+        click.echo("Database tables initialized successfully.")
+
+    @app.cli.command("cleanup-stale-findings")
+    def cleanup_stale_findings_cmd():
+        """Remove stale Open port-only findings created before strict version matching."""
+        from .migrations import cleanup_stale_unversioned_findings
+
+        removed = cleanup_stale_unversioned_findings()
+        if removed:
+            for item in removed:
+                click.echo(
+                    f"Removed stale unversioned finding #{item['id']} "
+                    f"({item['cve_id']}, CVSS {item['cvss_score']}) "
+                    f"from Assessment #{item['assessment_id']} port {item['port_number']}."
+                )
+        else:
+            click.echo("No stale unversioned findings found.")
 
     @app.route("/")
     def home():

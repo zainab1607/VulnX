@@ -149,9 +149,14 @@ def test_record_modification_restricted_to_owner_or_admin(app, create_user):
     )
     record_id = create_resp.get_json()["record"]["id"]
 
-    # Another regular user cannot edit or delete it.
+    # Another regular user cannot list, view, edit, or delete owner's record,
+    # nor see it on their dashboard.
     other_client = _login_as(app, "other@vulnx.local")
     other_token = fetch_csrf_token(other_client, "/records")
+    assert other_client.get("/api/records").get_json()["records"] == []
+    assert other_client.get(f"/api/records/{record_id}").status_code == 403
+    assert b"Owner Finding" not in other_client.get("/").data
+
     edit_denied = other_client.put(
         f"/api/records/{record_id}",
         headers={"X-CSRFToken": other_token},
@@ -171,9 +176,11 @@ def test_record_modification_restricted_to_owner_or_admin(app, create_user):
     )
     assert delete_denied.status_code == 403
 
-    # Admin user can delete it.
+    # Admin user can list, view, and delete it.
     admin_client = _login_as(app, "admin@vulnx.local")
     admin_token = fetch_csrf_token(admin_client, "/records")
+    assert len(admin_client.get("/api/records").get_json()["records"]) == 1
+    assert admin_client.get(f"/api/records/{record_id}").status_code == 200
     admin_delete = admin_client.delete(
         f"/api/records/{record_id}",
         headers={"X-CSRFToken": admin_token},
@@ -191,16 +198,22 @@ def test_dashboard_displays_live_records_when_authenticated(client, auth_client)
             "description": "Verify dashboard pulls live record",
             "category": "Web Application",
             "severity": "Low",
-            "status": "Open",
+            "status": "Resolved",
         },
     )
 
     anon_dash = client.get("/")
     assert anon_dash.status_code == 200
-    assert b"Sample data" in anon_dash.data
+    assert b"Sign in required" in anon_dash.data
+    assert b"Sample data" not in anon_dash.data
     assert b"SQLite Live Check" not in anon_dash.data
 
     auth_dash = auth_client.get("/")
     assert auth_dash.status_code == 200
     assert b"Live data" in auth_dash.data
     assert b"SQLite Live Check" in auth_dash.data
+    assert b"Resolved" in auth_dash.data
+
+    # Also verify API preserves 'Resolved' without rewriting it to 'Completed'
+    analytics = auth_client.get("/api/dashboard/analytics").get_json()
+    assert analytics["records"][0]["status"] == "Resolved"

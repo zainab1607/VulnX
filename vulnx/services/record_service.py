@@ -81,9 +81,11 @@ def validate_record_payload(payload):
     }, None
 
 
-def list_records(search="", category="", severity="", status=""):
-    """Fetch records ordered newest first, applying optional filters."""
+def list_records(search="", category="", severity="", status="", user=None):
+    """Fetch records ordered newest first, scoped to user ownership (admin sees all)."""
     query = Record.query.options(joinedload(Record.user))
+    if user is not None and user.role != "admin":
+        query = query.filter(Record.user_id == user.id)
     search_term = search.strip()
     if search_term:
         pattern = f"%{search_term}%"

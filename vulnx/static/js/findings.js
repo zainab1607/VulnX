@@ -49,11 +49,16 @@ async function apiRequest(url, options = {}) {
 function openFindingDetail(finding) {
     document.getElementById('finding-detail-title').textContent = finding.title;
     document.getElementById('detail-cve').textContent = finding.cve_id;
-    document.getElementById('detail-cvss').textContent =
+    const scoreText =
         finding.cvss_score !== null && finding.cvss_score !== undefined
-            ? Number(finding.cvss_score).toFixed(1)
-            : 'N/A';
-    document.getElementById('detail-severity').textContent = finding.severity;
+            ? Number(finding.cvss_score).toFixed(1) +
+              (finding.cvss_version ? ' (' + finding.cvss_version + ')' : '')
+            : 'Not scored';
+    document.getElementById('detail-cvss').textContent = scoreText;
+    document.getElementById('detail-vector').textContent = finding.cvss_vector || 'Not available';
+    document.getElementById('detail-classification').textContent =
+        finding.classification_label || 'Potential Vulnerability';
+    document.getElementById('detail-severity').textContent = finding.risk_level || finding.severity;
     document.getElementById('detail-status').textContent = finding.status;
     document.getElementById('detail-asset').textContent =
         finding.asset_name + (finding.asset_target ? ' (' + finding.asset_target + ')' : '');
@@ -132,16 +137,27 @@ function render() {
         cvssBadge.textContent =
             finding.cvss_score !== null && finding.cvss_score !== undefined
                 ? Number(finding.cvss_score).toFixed(1)
-                : 'N/A';
+                : 'Unscored';
         cvssCell.append(cvssBadge);
+        if (finding.cvss_version) {
+            const verTag = document.createElement('div');
+            verTag.className = 'muted-text';
+            verTag.textContent = finding.cvss_version;
+            cvssCell.append(verTag);
+        }
         row.append(cvssCell);
 
         const severityCell = document.createElement('td');
         severityCell.dataset.label = 'Severity';
+        const riskLevel = finding.risk_level || finding.severity;
         const sevPill = document.createElement('span');
-        sevPill.className = 'severity-pill severity-' + finding.severity.toLowerCase();
-        sevPill.textContent = finding.severity;
+        sevPill.className = 'severity-pill severity-' + riskLevel.toLowerCase();
+        sevPill.textContent = riskLevel;
         severityCell.append(sevPill);
+        const classTag = document.createElement('div');
+        classTag.className = 'muted-text';
+        classTag.textContent = finding.verification_status || 'Potential';
+        severityCell.append(classTag);
         row.append(severityCell);
 
         const statusCell = document.createElement('td');
